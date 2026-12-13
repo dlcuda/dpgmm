@@ -35,3 +35,16 @@ def test_update_alpha_targets_the_exact_posterior(a, b, n, k):
     chain_mean = np.mean(draws[500:])
     exact_mean = _exact_posterior_mean(a, b, n, k)
     assert chain_mean == pytest.approx(exact_mean, rel=0.03)
+
+
+@pytest.mark.parametrize("a,b", [(1.0, 1.0), (2.0, 4.0)])
+def test_sample_alpha_draws_from_gamma_with_rate_b(a, b):
+    # scipy's second positional argument is `loc`, not the rate: passing b
+    # there shifts every draw by b (mean a + b instead of a / b).
+    sampler = DiagCovarianceCollapsedGibbsSampler(
+        "init_data_stats", 2, a=a, b=b, verbose=False
+    )
+    np.random.seed(0)
+    draws = [sampler.sample_alpha() for _ in range(5_000)]
+    assert np.mean(draws) == pytest.approx(a / b, rel=0.05)
+    assert np.var(draws) == pytest.approx(a / b**2, rel=0.15)

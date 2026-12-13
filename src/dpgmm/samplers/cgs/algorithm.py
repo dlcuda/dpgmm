@@ -627,12 +627,13 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
 
     def sample_alpha(self) -> float:
         """
-        Samples an initial value for the concentration parameter alpha from a Gamma prior.
+        Samples an initial value for the concentration parameter alpha from its
+        Gamma(a, b) prior, where b is the rate.
 
         Returns:
             float: A sampled value for alpha.
         """
-        return stats.gamma.rvs(self.a, self.b)
+        return float(stats.gamma.rvs(self.a, scale=1.0 / self.b))
 
     def update_alpha(self, old_alpha: float, n_points: int, k: int) -> float:
         """
