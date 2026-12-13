@@ -2,7 +2,6 @@ from abc import ABC, abstractmethod
 from typing import Optional
 
 from dpgmm.datasets.data_generator_types import SyntheticDataset
-from dpgmm.visualisation import DataVisualizer
 
 
 class BaseDataGenerator(ABC):
@@ -56,4 +55,7 @@ class BaseDataGenerator(ABC):
             out_file (Optional[str], optional): Path to save the figure. If None,
                 the plot is displayed interactively.
         """
+        # Imported here: dpgmm.visualisation imports this package.
+        from dpgmm.visualisation import DataVisualizer
+
         return DataVisualizer.plot(gen_data, title, out_file)

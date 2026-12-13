@@ -90,12 +90,15 @@ def test_log_prob_known_values():
 
 
 def test_rsample_scaling():
+    # The estimate is random, and a t-distribution with 5 degrees of freedom has
+    # heavy tails: fix the seed and draw enough samples for a stable estimate.
+    torch.manual_seed(0)
     df = torch.tensor([5.0])
     loc = torch.tensor([[0.0, 0.0]])
     scale_tril = torch.eye(2).unsqueeze(0)
 
     dist = MultivariateStudentT(df=df, loc=loc, scale_tril=scale_tril)
-    samples = dist.rsample((10000,))
+    samples = dist.rsample((200_000,))
 
     samples_reshaped = samples.reshape(-1, 2)
     cov_est = torch.cov(samples_reshaped.T)

@@ -23,23 +23,18 @@ class DataVisualizer:
         out_file: Optional[str] = None,
     ) -> None:
         """
-        Generates a 2D scatter plot of the synthetic dataset.
-
-        It extracts data points, cluster centers, and assignments from the
-        input dictionary and plots them using the Seaborn 'Set2' palette.
+        Plots a two-dimensional dataset, coloured by its true clusters, with the
+        cluster centers marked by crosses.
 
         Args:
-            gen_data (SyntheticDataset): A dictionary-like object containing:
-                - "data" (np.ndarray): The dataset of shape (N, 2).
-                - "centers" (np.ndarray): The cluster centers of shape (K, 2).
-                - "assignment" (List[Set[int]]): A list of length K, where each set
-                  contains the indices of points belonging to that cluster.
+            gen_data (SyntheticDataset): The dataset, as returned by a generator's
+                ``generate``.
             title (str, optional): The title of the plot. Defaults to "Generated data".
-            out_file (Optional[str], optional): The file path to save the figure.
-                If None, the plot is displayed interactively using plt.show().
+            out_file (Optional[str], optional): Where to save the figure. If None,
+                the figure is shown with ``plt.show()``.
 
         Raises:
-            AssertionError: If the input data is not 2-dimensional (data.shape[1] != 2).
+            ValueError: If the data is not two-dimensional.
         """
         data = gen_data["data"]
         centers = gen_data["centers"]

@@ -43,7 +43,7 @@ data_tensor = torch.as_tensor(data_payload["data"])
 # 2. Initialize the Sampler
 sampler = FullCovarianceCollapsedGibbsSampler(
     init_strategy="init_data_stats",
-    max_clusters_num=10,
+    init_clusters_num=10,
     batch_size=1
 )
 
@@ -82,15 +82,14 @@ You can save checkpoints during training and resume from them later.
 # To save during training, specify an out_dir
 sampler.fit(iterations_num=25, data=data_tensor, out_dir="out/save_and_load")
 
-# To resume, pass the path to the snapshot directory in kwargs
-additional_kwargs = {"restore_snapshot_pkl_path": "out/save_and_load/"}
-
+# To resume, pass the path of a snapshot file; this continues from iteration 25
 sampler_restored = FullCovarianceCollapsedGibbsSampler(
     init_strategy="init_data_stats",
-    max_clusters_num=10,
+    init_clusters_num=10,
     batch_size=1,
-    **additional_kwargs,
+    restore_snapshot_pkl_path="out/save_and_load/cgs_24.pkl",
 )
+sampler_restored.fit(iterations_num=50, data=data_tensor, out_dir="out/save_and_load")
 ```
 
 ### 4. Calculating metrics

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import math
 import os
 import os.path as op
 import random
+import warnings
 from abc import ABC, abstractmethod
-from typing import Dict, List, Literal, Set, Tuple, get_args
+from typing import Dict, List, Literal, Optional, Set, Tuple, get_args
 
 import numpy as np
 import torch
@@ -27,47 +29,84 @@ AlphaUpdate = Literal["sweep", "batch", "fixed"]
 
 class CollapsedGibbsSampler(ABC, BaseSampler):
     """
-    Abstract base class for implementing Collapsed Gibbs Sampling for
-    Dirichlet Process Gaussian Mixture Models (DPGMM).
+    Base class of the collapsed Gibbs samplers for Dirichlet process Gaussian
+    mixture models.
+
+    Use one of its subclasses, `FullCovarianceCollapsedGibbsSampler` or
+    `DiagCovarianceCollapsedGibbsSampler`.
     """
 
     def __init__(
         self,
         init_strategy: InitStrategy,
-        max_clusters_num: int,
+        init_clusters_num: Optional[int] = None,
         batch_size: int = 1,
         device: torch.device = torch.device("cpu"),
         **kwargs,
     ) -> None:
-        """
+        r"""
         Initializes the Collapsed Gibbs Sampler.
 
         Args:
-            init_strategy (InitStrategy): Strategy to initialize cluster statistics.
-            max_clusters_num (int): The maximum initial number of clusters to consider.
-            batch_size (int, optional): Number of data points to process in a batch.
-                Defaults to 1.
+            init_strategy (InitStrategy): How the prior is set. Only
+                ``"init_data_stats"`` is available: the prior mean and scale come
+                from the mean and variance of the data.
+            init_clusters_num (int): Number of clusters in the random initial
+                assignment (at most the number of points). The sampler adds and
+                removes clusters as it runs, so the final number can differ. It
+                replaces the deprecated ``max_clusters_num``.
+            batch_size (int, optional): Number of points reassigned together.
+                ``1`` is exact collapsed Gibbs sampling; larger batches are faster
+                on a GPU but approximate. Defaults to 1.
             device (torch.device, optional): Device used for sampler tensors.
                 Defaults to CPU.
             **kwargs: Additional hyperparameters, including:
-                - a (float): Alpha prior shape parameter. Defaults to 1.0.
-                - b (float): Alpha prior rate parameter. Defaults to 1.0.
-                - alpha_update (str): How the concentration parameter alpha is
-                    updated: "sweep" resamples it once at the start of every sweep
-                    over the data, "batch" before every mini-batch, and "fixed"
-                    never. Defaults to "sweep".
-                - alpha (float): Initial value of alpha. Required when
-                    alpha_update is "fixed"; otherwise it is drawn from the
-                    Gamma(a, b) prior when not given.
-                - skip_epochs_logging (int): Epoch interval for saving models. Defaults to 1.
-                - skip_epochs_ll_calc (int): Epoch interval for calculating log-likelihood.
-                    Defaults to 1.
-                - restore_snapshot_pkl_path (str): Path to a saved model snapshot to resume
-                    training. Defaults to None.
-                - verbose (bool): Whether to enable logging output. Defaults to True.
+
+                - ``prior_clusters_num`` (float): The prior's expected number of
+                  clusters $K_0$, which sets the scale of the prior covariance to
+                  the data variance divided by $K_0^{2/D}$. Defaults to
+                  $\alpha \log(1 + N / \alpha)$, the expected number of clusters
+                  under the Dirichlet process prior, with $\alpha$ the given
+                  ``alpha`` or, if none is given, the prior mean $a / b$.
+
+                - ``a`` (float): Shape of the Gamma prior on alpha. Defaults to 1.0.
+                - ``b`` (float): Rate of the Gamma prior on alpha. Defaults to 1.0.
+                - ``alpha_update`` (str): When alpha is resampled: ``"sweep"``
+                  (once per sweep over the data, the default), ``"batch"``
+                  (before every mini-batch) or ``"fixed"`` (never).
+                - ``alpha`` (float): Initial value of alpha. Required when
+                  ``alpha_update`` is ``"fixed"``; otherwise drawn from the prior
+                  when not given.
+                - ``skip_epochs_logging`` (int): Save a snapshot every this many
+                  iterations (the last one is always saved). Defaults to 1.
+                - ``skip_epochs_ll_calc`` (int): Compute the log-likelihood every
+                  this many iterations. Defaults to 1.
+                - ``restore_snapshot_pkl_path`` (str): Path of a ``cgs_<i>.pkl``
+                  snapshot to resume from, at iteration ``i + 1``. Defaults to None.
+                - ``verbose`` (bool): Whether to log progress. Defaults to True.
         """
+        if "max_clusters_num" in kwargs:
+            if init_clusters_num is not None:
+                raise TypeError(
+                    "Pass only init_clusters_num; max_clusters_num is its "
+                    "deprecated name."
+                )
+            warnings.warn(
+                "max_clusters_num is deprecated and will be removed; "
+                "use init_clusters_num instead.",
+                FutureWarning,
+                stacklevel=2,
+            )
+            init_clusters_num = kwargs.pop("max_clusters_num")
+        if init_clusters_num is None:
+            raise TypeError("init_clusters_num is required")
+        if init_clusters_num < 1:
+            raise ValueError(
+                f"init_clusters_num must be positive, got {init_clusters_num}"
+            )
+
         self.init_strategy = init_strategy
-        self.max_clusters_num = max_clusters_num
+        self.init_clusters_num = int(init_clusters_num)
         self.batch_size = batch_size
         self.device = device
 
@@ -85,7 +124,17 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
             raise ValueError('alpha_update="fixed" requires an alpha value')
         if alpha is not None and alpha <= 0:
             raise ValueError(f"alpha must be positive, got {alpha}")
+        self._alpha_given = alpha is not None
         self.alpha = float(alpha) if alpha is not None else self.sample_alpha()
+
+        prior_clusters_num = kwargs.get("prior_clusters_num")
+        if prior_clusters_num is not None and prior_clusters_num <= 0:
+            raise ValueError(
+                f"prior_clusters_num must be positive, got {prior_clusters_num}"
+            )
+        self.prior_clusters_num: Optional[float] = (
+            float(prior_clusters_num) if prior_clusters_num is not None else None
+        )
 
         self.skip_epochs_logging = int(kwargs.get("skip_epochs_logging", 1))
         self.skip_epochs_ll_calc = int(kwargs.get("skip_epochs_ll_calc", 1))
@@ -115,14 +164,14 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
 
     @abstractmethod
     def compute_prior_params(
-        self, data: torch.Tensor, components_num: int
+        self, data: torch.Tensor, prior_clusters_num: float
     ) -> Dict[str, torch.Tensor]:
         """
         Computes the prior parameters for the model based on the data.
 
         Args:
             data (torch.Tensor): The input dataset.
-            components_num (int): Number of mixture components.
+            prior_clusters_num (float): The prior's expected number of clusters $K_0$.
 
         Returns:
             Dict[str, torch.Tensor]: A dictionary mapping parameter names to their prior tensors.
@@ -230,7 +279,7 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
             Tuple[List[Set[int]], List[int]]: A tuple containing the clustered sets of indices,
                 and the flat mapping of data points to cluster indices.
         """
-        clusters_num = min(data.shape[0], self.max_clusters_num)
+        clusters_num = min(data.shape[0], self.init_clusters_num)
         init = np.random.randint(0, clusters_num, size=(data.shape[0],))
         clusters_examples: Dict[np.long, Set[int]] = {}
         for example_idx, example_cluster in enumerate(init):
@@ -268,7 +317,9 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
             for k, v in clusters_params.items()
         }
         init_values = {
-            **self.compute_prior_params(data, components_num),
+            **self.compute_prior_params(
+                data, self.get_prior_clusters_num(data.shape[0])
+            ),
             **clusters_params_stacked,
         }
         params_keeper = self.get_params_keeper(
@@ -293,21 +344,25 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
         on `alpha_update`.
 
         Args:
-            iterations_num (int): The total number of sampling iterations to perform.
-            data (torch.Tensor): The input dataset as a torch tensor.
-            out_dir (str | None, optional): Directory to save model snapshots. Defaults to None.
+            iterations_num (int): Index of the last iteration plus one. A run
+                resumed from snapshot ``i`` performs ``iterations_num - i - 1``
+                iterations.
+            data (torch.Tensor): Data of shape (N, D), on the sampler's device.
+            out_dir (str | None, optional): Directory for ``cgs_<i>.pkl``
+                snapshots; created if missing. Defaults to None (no snapshots).
 
         Returns:
-            BaseSamplerFitResult: A dictionary containing the final `cluster_params`, `cluster_assignment`,
-                and `alpha` concentration parameter.
+            BaseSamplerFitResult: A dictionary with the final ``cluster_params``,
+            ``cluster_assignment`` and ``alpha``.
         """
-        self._init_wandb()
-
         if data.device != self.device:
             raise ValueError(
                 f"Data is on device {data.device}, but sampler is set to {self.device}. "
                 "Please move the sampler to the correct device using .to(device) before calling fit."
             )
+        if out_dir is not None:
+            fs_utils.create_dir_if_not_exists(out_dir)
+        self._init_wandb()
 
         (
             init_iter,
@@ -476,7 +531,9 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
             )
             components_num = len(cluster_assignment)
             curr_alpha = self.alpha
-            prior_params = self.compute_prior_params(data, components_num)
+            prior_params = self.compute_prior_params(
+                data, self.get_prior_clusters_num(data.shape[0])
+            )
             cluster_params = self.assign_initial_params(
                 cluster_assignment, data, prior_params
             )
@@ -653,6 +710,28 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
 
         return clusters_params
 
+    def get_prior_clusters_num(self, n_points: int) -> float:
+        r"""
+        Returns the prior's expected number of clusters $K_0$, which sets the
+        scale of the prior covariance.
+
+        Unless ``prior_clusters_num`` was given, this is the expected number of
+        clusters of $n$ points under the Dirichlet process prior,
+        $\alpha \log(1 + n / \alpha)$, as in Jamroż et al. (2020). It uses the
+        given ``alpha``, or the prior mean $a / b$ when alpha is learned and no
+        starting value was given, and is at least 1.
+
+        Args:
+            n_points (int): The number of data points $n$.
+
+        Returns:
+            float: $K_0$.
+        """
+        if self.prior_clusters_num is not None:
+            return self.prior_clusters_num
+        alpha = self.alpha if self._alpha_given else self.a / self.b
+        return max(1.0, alpha * math.log1p(n_points / alpha))
+
     def sample_alpha(self) -> float:
         """
         Samples an initial value for the concentration parameter alpha from its
@@ -724,7 +803,8 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
     def _wandb_config(self) -> dict:
         return {
             "init_strategy": self.init_strategy,
-            "max_clusters_num": self.max_clusters_num,
+            "init_clusters_num": self.init_clusters_num,
+            "prior_clusters_num": self.prior_clusters_num,
             "batch_size": self.batch_size,
             "a": self.a,
             "b": self.b,
@@ -756,7 +836,9 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
         """
         return (
             f"CollapsedGibbsSampler(init_strategy={self.init_strategy}, "
-            f"max_clusters_num={self.max_clusters_num}, batch_size={self.batch_size}, "
+            f"init_clusters_num={self.init_clusters_num}, "
+            f"prior_clusters_num={self.prior_clusters_num}, "
+            f"batch_size={self.batch_size}, "
             f"a={self.a}, b={self.b}, "
             f"alpha={self.alpha}, alpha_update={self.alpha_update}, "
             f"skip_epochs_logging={self.skip_epochs_logging}, "
@@ -765,5 +847,15 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
         )
 
     def to(self, device: torch.device) -> CollapsedGibbsSampler:
+        """
+        Moves the sampler to another device. Call it before `fit` when the data
+        lives on a different device.
+
+        Args:
+            device (torch.device): The target device.
+
+        Returns:
+            The sampler itself, so calls can be chained.
+        """
         self.device = device
         return self
