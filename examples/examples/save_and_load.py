@@ -10,7 +10,7 @@ data_tensor = torch.as_tensor(data["data"])
 # Save a snapshot every 5 iterations (and always after the last one).
 sampler = FullCovarianceCollapsedGibbsSampler(
     init_strategy="init_data_stats",
-    max_clusters_num=10,
+    init_clusters_num=10,
     skip_epochs_logging=5,
 )
 sampler.fit(iterations_num=25, data=data_tensor, out_dir="out/save_and_load")
@@ -18,7 +18,7 @@ sampler.fit(iterations_num=25, data=data_tensor, out_dir="out/save_and_load")
 # Resume from the last snapshot (iteration 24) and run up to iteration 50.
 sampler_restored = FullCovarianceCollapsedGibbsSampler(
     init_strategy="init_data_stats",
-    max_clusters_num=10,
+    init_clusters_num=10,
     skip_epochs_logging=5,
     restore_snapshot_pkl_path="out/save_and_load/cgs_24.pkl",
 )

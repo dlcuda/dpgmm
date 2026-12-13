@@ -23,7 +23,7 @@ class DPGMM:
     (`soft_cluster`) and the log-density (`density`).
 
     Example:
-        >>> model = DPGMM(covariance_type="full", max_clusters_num=10)
+        >>> model = DPGMM(covariance_type="full", init_clusters_num=10)
         >>> labels = model.fit(data, iterations_num=100).cluster()
     """
 
@@ -49,7 +49,7 @@ class DPGMM:
             device (torch.device, optional): Device for the sampler and the data.
                 Defaults to CPU.
             **kwargs: Passed to the sampler, e.g. ``init_strategy``,
-                ``max_clusters_num``, ``batch_size`` or the hyperparameters listed
+                ``init_clusters_num``, ``batch_size`` or the hyperparameters listed
                 in `CollapsedGibbsSampler`.
         """
         self.device = device

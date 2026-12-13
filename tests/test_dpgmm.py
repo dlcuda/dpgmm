@@ -34,7 +34,7 @@ def fitted(request, two_blobs):
     model = DPGMM(
         covariance_type=request.param,
         init_strategy="init_data_stats",
-        max_clusters_num=10,
+        init_clusters_num=10,
         verbose=False,
     )
     model.sampler._init_wandb = lambda: None
@@ -65,6 +65,6 @@ def test_single_point_is_accepted(fitted, two_blobs):
 
 
 def test_unfitted_model_raises():
-    model = DPGMM(init_strategy="init_data_stats", max_clusters_num=5)
+    model = DPGMM(init_strategy="init_data_stats", init_clusters_num=5)
     with pytest.raises(RuntimeError):
         model.cluster()

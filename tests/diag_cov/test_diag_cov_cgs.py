@@ -24,7 +24,7 @@ def toy_data():
 def sampler():
     return DiagCovarianceCollapsedGibbsSampler(
         init_strategy="init_data_stats",
-        max_clusters_num=5,
+        init_clusters_num=5,
         batch_size=5,
     )
 
@@ -37,7 +37,7 @@ def sampler():
 def test_init_mean_and_var(toy_data, sampler: DiagCovarianceCollapsedGibbsSampler):
     data_t = torch.tensor(toy_data)
     mean = sampler.init_mean(data_t)
-    var = sampler.init_var(data_t, components_num=3)
+    var = sampler.init_var(data_t, prior_clusters_num=3)
     assert mean.shape == (2,)
     assert var.shape == (2,)
     assert torch.all(var > 0), "Variances must be positive"
@@ -45,7 +45,7 @@ def test_init_mean_and_var(toy_data, sampler: DiagCovarianceCollapsedGibbsSample
 
 def test_compute_prior_params(toy_data, sampler: DiagCovarianceCollapsedGibbsSampler):
     data_t = torch.tensor(toy_data)
-    prior = sampler.compute_prior_params(data_t, components_num=3)
+    prior = sampler.compute_prior_params(data_t, prior_clusters_num=3)
     assert "mean_0" in prior and "var_0" in prior
     mean_0, var_0 = prior["mean_0"], prior["var_0"]
     assert mean_0.shape == (2,)
@@ -57,7 +57,7 @@ def test_initialize_params_for_cluster(
     toy_data, sampler: DiagCovarianceCollapsedGibbsSampler
 ):
     data_t = torch.tensor(toy_data)
-    prior = sampler.compute_prior_params(data_t, components_num=2)
+    prior = sampler.compute_prior_params(data_t, prior_clusters_num=2)
     cluster_data = data_t[:10]
     params = sampler.initialize_params_for_cluster(cluster_data, prior)
     assert set(params.keys()) == {"mean", "var"}
@@ -117,7 +117,7 @@ def test_data_log_likelihood_consistency(
 ):
     data_t = torch.tensor(toy_data)
     cluster_assignment, _ = sampler.get_initial_assignment(toy_data)
-    prior = sampler.compute_prior_params(data_t, components_num=2)
+    prior = sampler.compute_prior_params(data_t, prior_clusters_num=2)
     cluster_params = {"mean": [], "var": []}
 
     for cluster in cluster_assignment:

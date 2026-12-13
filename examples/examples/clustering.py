@@ -12,7 +12,7 @@ for cov_type in ["full", "diag"]:
     model = DPGMM(
         covariance_type=cov_type,
         init_strategy="init_data_stats",
-        max_clusters_num=10,
+        init_clusters_num=10,
         verbose=False,
     )
     model.fit(dataset["data"], iterations_num=100)

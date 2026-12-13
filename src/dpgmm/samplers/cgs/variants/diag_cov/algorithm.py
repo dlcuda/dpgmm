@@ -102,20 +102,20 @@ class DiagCovarianceCollapsedGibbsSampler(CollapsedGibbsSampler):
         return {"mean": mean_n, "var": cluster_var}
 
     def compute_prior_params(
-        self, data: Tensor, components_num: int
+        self, data: Tensor, prior_clusters_num: float
     ) -> Dict[str, Tensor]:
         """
         Computes the base prior mean and diagonal variance from the complete dataset.
 
         Args:
             data (Tensor): The full dataset.
-            components_num (int): Expected initial number of clusters.
+            prior_clusters_num (float): The prior's expected number of clusters $K_0$.
 
         Returns:
             Dict[str, Tensor]: A dictionary containing the 'mean_0' and 'var_0' priors.
         """
         mean_0 = self.init_mean(data)
-        var_0 = self.init_var(data, components_num)
+        var_0 = self.init_var(data, prior_clusters_num)
         return {"mean_0": mean_0, "var_0": var_0}
 
     def get_t_student_calc(self, data_dim: int) -> StudentTCalculator:
@@ -181,13 +181,13 @@ class DiagCovarianceCollapsedGibbsSampler(CollapsedGibbsSampler):
         return result
 
     @staticmethod
-    def init_var(data: Tensor, components_num: int) -> Tensor:
+    def init_var(data: Tensor, prior_clusters_num: float) -> Tensor:
         """
         Heuristically initializes a base diagonal variance vector from the data.
 
         Args:
             data (Tensor): The input dataset.
-            components_num (int): Expected initial number of mixture components.
+            prior_clusters_num (float): The prior's expected number of clusters $K_0$.
 
         Returns:
             Tensor: A 1D tensor representing the initialized diagonal variance.
@@ -199,7 +199,7 @@ class DiagCovarianceCollapsedGibbsSampler(CollapsedGibbsSampler):
         data_dim = data.shape[1]
 
         div_factor_log = (2.0 / data_dim) * torch.log(
-            torch.tensor(float(components_num))
+            torch.tensor(float(prior_clusters_num))
         )
         cov_0_log = torch.log(torch.diag(data_var)) - div_factor_log
         cov_0 = torch.exp(cov_0_log)

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Dict, List, Set
+from typing import Dict, List, Optional, Set
 
 import torch
 from torch import Tensor, tensor
@@ -30,7 +30,7 @@ class FullCovarianceCollapsedGibbsSampler(CollapsedGibbsSampler):
     def __init__(
         self,
         init_strategy: InitStrategy,
-        max_clusters_num: int,
+        init_clusters_num: Optional[int] = None,
         batch_size: int = 1,
         device: torch.device = torch.device("cpu"),
         *,
@@ -44,9 +44,10 @@ class FullCovarianceCollapsedGibbsSampler(CollapsedGibbsSampler):
             init_strategy (InitStrategy): How the prior is set. Only
                 ``"init_data_stats"`` is available: the prior mean and scale come
                 from the mean and variance of the data.
-            max_clusters_num (int): Number of clusters in the random initial
-                assignment. The sampler adds and removes clusters as it runs, so
-                the final number can be larger.
+            init_clusters_num (int): Number of clusters in the random initial
+                assignment (at most the number of points). The sampler adds and
+                removes clusters as it runs, so the final number can differ. It
+                replaces the deprecated ``max_clusters_num``.
             batch_size (int, optional): Number of points reassigned together.
                 ``1`` is exact collapsed Gibbs sampling; larger batches are faster
                 on a GPU but approximate. Defaults to 1.
@@ -59,7 +60,7 @@ class FullCovarianceCollapsedGibbsSampler(CollapsedGibbsSampler):
                 `CollapsedGibbsSampler`.
         """
         self.cholesky_backend = cholesky_backend
-        super().__init__(init_strategy, max_clusters_num, batch_size, device, **kwargs)
+        super().__init__(init_strategy, init_clusters_num, batch_size, device, **kwargs)
 
     def _wandb_config(self) -> dict:
         return {**super()._wandb_config(), "cholesky_backend": self.cholesky_backend}
@@ -107,20 +108,20 @@ class FullCovarianceCollapsedGibbsSampler(CollapsedGibbsSampler):
         return {"mean": cluster_mean, "cov_chol": torch.linalg.cholesky(cluster_cov)}
 
     def compute_prior_params(
-        self, data: Tensor, components_num: int
+        self, data: Tensor, prior_clusters_num: float
     ) -> Dict[str, Tensor]:
         """
         Computes the base prior parameters (mean and covariance) from the full dataset.
 
         Args:
             data (Tensor): The full dataset.
-            components_num (int): Initial estimate for the number of components.
+            prior_clusters_num (float): The prior's expected number of clusters $K_0$.
 
         Returns:
             Dict[str, Tensor]: Dictionary containing 'mean_0' and 'cov_chol_0'.
         """
         mean_0 = self.init_mean(data)
-        cov_0 = self.init_cov(data, components_num)
+        cov_0 = self.init_cov(data, prior_clusters_num)
         return {"mean_0": mean_0, "cov_chol_0": torch.linalg.cholesky(cov_0)}
 
     def get_t_student_calc(self, data_dim: int) -> StudentTCalculator:
@@ -172,13 +173,15 @@ class FullCovarianceCollapsedGibbsSampler(CollapsedGibbsSampler):
         return result
 
     @staticmethod
-    def init_cov(data: Tensor, components_num: int) -> Tensor:
+    def init_cov(data: Tensor, prior_clusters_num: float) -> Tensor:
         """Heuristically initializes a base full covariance matrix."""
         data_mean = torch.mean(data, dim=0)
         data_norm = data - data_mean.unsqueeze(0)
 
         data_var = (data_norm.T @ data_norm) * (1.0 / data.shape[0])
-        div_factor = torch.pow(tensor(components_num), tensor(2.0 / data.shape[1]))
+        div_factor = torch.pow(
+            tensor(float(prior_clusters_num)), tensor(2.0 / data.shape[1])
+        )
 
         return torch.diag(torch.diag(data_var / div_factor))
 
