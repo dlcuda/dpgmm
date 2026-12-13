@@ -12,7 +12,7 @@ from dpgmm.utils.device import get_device
 
 device = get_device()  # cuda if available, else cpu
 sampler = FullCovarianceCollapsedGibbsSampler(
-    init_strategy="init_data_stats", max_clusters_num=10, device=device
+    init_strategy="init_data_stats", init_clusters_num=10, device=device
 )
 result = sampler.fit(iterations_num=100, data=data.to(device))
 ```

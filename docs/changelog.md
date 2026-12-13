@@ -19,8 +19,18 @@
 - Importing `dpgmm.visualisation` before `dpgmm.datasets` no longer fails with
   a circular import.
 
+### Changed
+
+- `max_clusters_num` is renamed to `init_clusters_num`; the old name still
+  works but warns. It now sets only the random initial assignment.
+- The prior scale no longer depends on the initial assignment. Its $K_0$ is the
+  prior expected number of clusters, $\alpha \log(1 + N / \alpha)$, as in
+  Jamroż et al. (2020), and is the same when resuming from a snapshot (before,
+  it was the snapshot's number of clusters). **Results differ from 0.2.0.**
+
 ### Added
 
+- `prior_clusters_num` sets $K_0$ of the prior scale directly.
 - `alpha_update` chooses when $\alpha$ is resampled: once per sweep (the
   default), before every mini-batch, or never.
 - `cholesky_backend` chooses the implementation of the Cholesky updates.

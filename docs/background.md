@@ -99,15 +99,23 @@ With `init_strategy="init_data_stats"` the prior is set from the data, as in
   - $2 s^2 / (\nu_0 K_0^{2/D})$
 :::
 
-Here $s^2$ holds the per-dimension variances of the data and $K_0$ is the number
-of clusters in the initial assignment (`max_clusters_num`, or $N$ if smaller).
-With $\nu_0 = D + 2$ the prior mean of $\Sigma$ is
-$\Psi_0 / (\nu_0 - D - 1) = \Psi_0$: if the data were split into $K_0$ clusters
-of equal volume, each would span $K_0^{-1/D}$ of the data along every axis,
-hence the variance $s^2 / K_0^{2/D}$.
+Here $s^2$ holds the per-dimension variances of the data and $K_0$ is the
+number of clusters expected a priori. With $\nu_0 = D + 2$ the prior mean of
+$\Sigma$ is $\Psi_0 / (\nu_0 - D - 1) = \Psi_0$: if the data were split into
+$K_0$ clusters of equal volume, each would span $K_0^{-1/D}$ of the data along
+every axis, hence the variance $s^2 / K_0^{2/D}$.
 
-{cite:t}`jamroz2020bayesian` set $K_0$ to the prior expected number of clusters,
-$\alpha \log(1 + N / \alpha)$, instead of the size of the initial assignment.
+By default $K_0$ is the expected number of clusters of $N$ points under the
+Dirichlet process prior, as in {cite:t}`jamroz2020bayesian`:
+
+$$
+K_0 = \alpha \log\left(1 + \frac{N}{\alpha}\right),
+$$
+
+with $\alpha$ the given starting value or, when none is given, the prior mean
+$a / b$, and $K_0 \ge 1$. It is not rounded. The `prior_clusters_num` option
+sets $K_0$ directly. The size of the initial assignment (`init_clusters_num`)
+does not affect the prior.
 
 ## Collapsed Gibbs sampling
 

@@ -86,7 +86,7 @@ dataset = GaussianDataGenerator(cov_type="full").generate(
     n_points=500, data_dim=2, num_components=4
 )
 
-model = DPGMM(init_strategy="init_data_stats", max_clusters_num=10)
+model = DPGMM(init_strategy="init_data_stats", init_clusters_num=10)
 model.fit(dataset["data"], iterations_num=100)
 
 labels = model.cluster()                   # cluster of every point

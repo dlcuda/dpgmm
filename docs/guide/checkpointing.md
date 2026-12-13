@@ -8,7 +8,7 @@ directory is created if it does not exist.
 ```python
 sampler = FullCovarianceCollapsedGibbsSampler(
     init_strategy="init_data_stats",
-    max_clusters_num=10,
+    init_clusters_num=10,
     skip_epochs_logging=5,  # save every 5th iteration
 )
 sampler.fit(iterations_num=25, data=data, out_dir="out/run")
@@ -51,7 +51,7 @@ to a snapshot **file** and call `fit` with the same data:
 ```python
 sampler = FullCovarianceCollapsedGibbsSampler(
     init_strategy="init_data_stats",
-    max_clusters_num=10,
+    init_clusters_num=10,
     restore_snapshot_pkl_path="out/run/cgs_24.pkl",
 )
 result = sampler.fit(iterations_num=50, data=data, out_dir="out/run")

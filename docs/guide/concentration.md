@@ -32,7 +32,7 @@ Set `alpha_update` when you create the sampler:
 :::{tab-item} Learned (default)
 ```python
 sampler = FullCovarianceCollapsedGibbsSampler(
-    "init_data_stats", max_clusters_num=10, a=1.0, b=1.0
+    "init_data_stats", init_clusters_num=10, a=1.0, b=1.0
 )
 ```
 :::
@@ -40,7 +40,7 @@ sampler = FullCovarianceCollapsedGibbsSampler(
 :::{tab-item} Fixed
 ```python
 sampler = FullCovarianceCollapsedGibbsSampler(
-    "init_data_stats", max_clusters_num=10, alpha_update="fixed", alpha=1.0
+    "init_data_stats", init_clusters_num=10, alpha_update="fixed", alpha=1.0
 )
 ```
 :::

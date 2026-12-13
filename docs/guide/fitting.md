@@ -19,7 +19,7 @@ dataset = GaussianDataGenerator(cov_type="full").generate(
 model = DPGMM(
     covariance_type="full",
     init_strategy="init_data_stats",
-    max_clusters_num=10,
+    init_clusters_num=10,
 )
 model.fit(dataset["data"], iterations_num=100)
 
@@ -47,7 +47,7 @@ from dpgmm.samplers import FullCovarianceCollapsedGibbsSampler
 
 data = torch.as_tensor(dataset["data"])
 sampler = FullCovarianceCollapsedGibbsSampler(
-    init_strategy="init_data_stats", max_clusters_num=10
+    init_strategy="init_data_stats", init_clusters_num=10
 )
 result = sampler.fit(iterations_num=100, data=data)
 ```
@@ -89,10 +89,18 @@ full model is too slow.
   the data mean and the prior scale is derived from the data variance (see
   [](../background.md#prior-hyperparameters)).
 
-`max_clusters_num`
+`init_clusters_num`
 : Number of clusters in the random initial assignment. This is **not** an upper
   bound: the sampler opens and closes clusters as it runs. A value a bit above
-  the number of clusters you expect mixes well.
+  the number of clusters you expect mixes well. It replaces `max_clusters_num`,
+  which still works but is deprecated.
+
+`prior_clusters_num`
+: The number of clusters expected a priori, $K_0$, which sets the scale of the
+  prior covariance: the smaller $K_0$, the wider the clusters the prior expects.
+  It defaults to $\alpha \log(1 + N / \alpha)$, as in
+  {cite:t}`jamroz2020bayesian` (see
+  [](../background.md#prior-hyperparameters)).
 
 `iterations_num`
 : Number of sweeps over the data. Each sweep reassigns every point once.

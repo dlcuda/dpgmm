@@ -41,8 +41,9 @@ export WANDB_MODE=disabled
 ## Logged metrics
 
 The run's config holds the sampler's options: `init_strategy`,
-`max_clusters_num`, `batch_size`, `a`, `b`, the initial `alpha`,
-`alpha_update`, `device` and, for the full covariance, `cholesky_backend`.
+`init_clusters_num`, `prior_clusters_num` (`None` for the default),
+`batch_size`, `a`, `b`, the initial `alpha`, `alpha_update`, `device` and, for
+the full covariance, `cholesky_backend`.
 
 Every iteration in which the log-likelihood is computed (see
 `skip_epochs_ll_calc`) logs:
