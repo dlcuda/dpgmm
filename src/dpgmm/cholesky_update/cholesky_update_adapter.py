@@ -1,59 +1,75 @@
+import os
+from typing import Literal, get_args
+
 import torch
 from loguru import logger
 
 from dpgmm.cholesky_update.cholesky_update_base import CholeskyUpdateBase
 from dpgmm.cholesky_update.variants.cholesky_update_torch import CholeskyUpdateTorch
 
+CholeskyBackend = Literal["auto", "torch", "triton"]
+
 
 class CholeskyUpdateAdapter:
     """
-    An adapter class to manage the selection and initialization of a Cholesky updater.
+    Select a Cholesky updater, importing optional Triton dependencies lazily.
 
-    This class provides a factory interface to retrieve the optimal Cholesky update
-    implementation for the current hardware. It prefers a highly optimized Triton
-    implementation if CUDA is available, gracefully falling back to a standard PyTorch
-    implementation if Triton fails to initialize or no GPU is present.
+    Auto uses Triton on CUDA and Torch elsewhere. Only auto falls back to Torch
+    when the Triton implementation cannot initialize.
     """
 
     _cholesky_updater: CholeskyUpdateBase
 
     @classmethod
-    def _init_cholesky_updater(cls, device: torch.device) -> CholeskyUpdateBase:
+    def _init_cholesky_updater(
+        cls, device: torch.device, backend: CholeskyBackend = "auto"
+    ) -> CholeskyUpdateBase:
         """
-        Initializes the appropriate Cholesky update implementation based on the device.
-
-        If the current device is CUDA-enabled, it attempts to dynamically import and
-        instantiate `CholeskyUpdateTritonFull`. If this fails (e.g., due to missing
-        dependencies or compilation errors), it logs a warning and falls back to
-        `CholeskyUpdateTorch`. For non-CUDA devices, it strictly defaults to the
-        PyTorch implementation.
+        Construct the requested implementation without changing its selection
+        silently. Auto retains the hardware-based fallback behavior.
 
         Returns:
             CholeskyUpdateBase: An initialized instance of the selected Cholesky updater.
         """
-        if device.type == "cuda":
+        if backend not in get_args(CholeskyBackend):
+            raise ValueError(f"Unknown Cholesky backend: {backend}")
+        interpreting = (
+            device.type == "cpu" and os.environ.get("TRITON_INTERPRET") == "1"
+        )
+        if backend == "triton" and device.type != "cuda" and not interpreting:
+            raise ValueError(
+                "The Triton backend requires CUDA or CPU with TRITON_INTERPRET=1"
+            )
+        if backend == "triton" or (backend == "auto" and device.type == "cuda"):
             try:
-                from dpgmm.cholesky_update.variants.cholesky_update_triton_full import (
-                    CholeskyUpdateTritonFull,
+                # Imported lazily: Triton is an optional dependency.
+                from dpgmm.cholesky_update.variants.cholesky_update_triton import (
+                    CholeskyUpdateTriton,
                 )
 
-                cls._cholesky_updater = CholeskyUpdateTritonFull(device=device)
+                cls._cholesky_updater = CholeskyUpdateTriton(device=device)
                 return cls._cholesky_updater
             except Exception as e:
+                if backend != "auto":
+                    raise
                 logger.warning(
-                    f"Failed to initialize CholeskyUpdateTritonFull, falling back to CholeskyUpdateTorch: {e}"
+                    f"Failed to initialize CholeskyUpdateTriton, falling back to CholeskyUpdateTorch: {e}"
                 )
 
         cls._cholesky_updater = CholeskyUpdateTorch(device=device)
         return cls._cholesky_updater
 
     @classmethod
-    def get_cholesky_updater(cls, device: torch.device) -> CholeskyUpdateBase:
+    def get_cholesky_updater(
+        cls, device: torch.device, backend: CholeskyBackend = "auto"
+    ) -> CholeskyUpdateBase:
         """
-        Retrieves an instance of the optimal Cholesky updater for the current hardware.
+        Selects an updater. Explicit backends raise rather than silently falling
+        back. CPU Triton execution requires an installed Triton interpreter and
+        TRITON_INTERPRET=1 set before importing the kernel modules.
 
         Returns:
             CholeskyUpdateBase: The instantiated Cholesky update object
                 (either Triton-based or PyTorch-based depending on device compatibility).
         """
-        return cls._init_cholesky_updater(device=device)
+        return cls._init_cholesky_updater(device=device, backend=backend)
