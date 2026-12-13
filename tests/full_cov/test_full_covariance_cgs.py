@@ -133,7 +133,7 @@ def test_explicit_backend_survives_state_device_move(monkeypatch, toy_data):
 def test_explicit_triton_backend_does_not_silently_use_cpu_torch(monkeypatch, toy_data):
     monkeypatch.delenv("TRITON_INTERPRET", raising=False)
     sampler = FullCovarianceCollapsedGibbsSampler(
-        "init_data_stats", 2, cholesky_backend="triton_full_local", verbose=False
+        "init_data_stats", 2, cholesky_backend="triton", verbose=False
     )
     data = torch.tensor(toy_data)
     prior = sampler.compute_prior_params(data, 2)
@@ -142,5 +142,5 @@ def test_explicit_triton_backend_does_not_silently_use_cpu_torch(monkeypatch, to
         **prior,
         **{name: value.unsqueeze(0) for name, value in posterior.items()},
     }
-    with pytest.raises(ValueError, match="Explicit Triton backends require CUDA"):
+    with pytest.raises(ValueError, match="The Triton backend requires CUDA"):
         sampler.get_params_keeper(2, values, 1)

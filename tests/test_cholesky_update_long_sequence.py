@@ -25,7 +25,7 @@ MAX_REL_ROW_ERROR = 2e-4
 
 def _cases():
     yield pytest.param("torch", "cpu", id="torch-cpu")
-    for backend in ("torch", "triton_full_local"):
+    for backend in ("torch", "triton"):
         yield pytest.param(
             backend,
             "cuda",

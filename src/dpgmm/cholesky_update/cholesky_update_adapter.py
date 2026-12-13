@@ -1,6 +1,5 @@
 import os
-from importlib import import_module
-from typing import Literal
+from typing import Literal, get_args
 
 import torch
 from loguru import logger
@@ -8,22 +7,15 @@ from loguru import logger
 from dpgmm.cholesky_update.cholesky_update_base import CholeskyUpdateBase
 from dpgmm.cholesky_update.variants.cholesky_update_torch import CholeskyUpdateTorch
 
-CholeskyBackend = Literal["auto", "torch", "triton_full_local"]
-
-_TRITON_IMPLEMENTATIONS = {
-    "triton_full_local": (
-        "cholesky_update_triton_full_local",
-        "CholeskyUpdateTritonFullLocal",
-    ),
-}
+CholeskyBackend = Literal["auto", "torch", "triton"]
 
 
 class CholeskyUpdateAdapter:
     """
     Select a Cholesky updater, importing optional Triton dependencies lazily.
 
-    Auto uses the fused program-local variant on CUDA and Torch elsewhere.
-    Only auto falls back to Torch when a Triton implementation cannot initialize.
+    Auto uses Triton on CUDA and Torch elsewhere. Only auto falls back to Torch
+    when the Triton implementation cannot initialize.
     """
 
     _cholesky_updater: CholeskyUpdateBase
@@ -39,34 +31,29 @@ class CholeskyUpdateAdapter:
         Returns:
             CholeskyUpdateBase: An initialized instance of the selected Cholesky updater.
         """
-        if backend not in {"auto", "torch", *_TRITON_IMPLEMENTATIONS}:
+        if backend not in get_args(CholeskyBackend):
             raise ValueError(f"Unknown Cholesky backend: {backend}")
         interpreting = (
             device.type == "cpu" and os.environ.get("TRITON_INTERPRET") == "1"
         )
-        if (
-            backend in _TRITON_IMPLEMENTATIONS
-            and device.type != "cuda"
-            and not interpreting
-        ):
+        if backend == "triton" and device.type != "cuda" and not interpreting:
             raise ValueError(
-                "Explicit Triton backends require CUDA or CPU with TRITON_INTERPRET=1"
+                "The Triton backend requires CUDA or CPU with TRITON_INTERPRET=1"
             )
-        if backend in _TRITON_IMPLEMENTATIONS or (
-            backend == "auto" and device.type == "cuda"
-        ):
+        if backend == "triton" or (backend == "auto" and device.type == "cuda"):
             try:
-                module_name, class_name = _TRITON_IMPLEMENTATIONS[
-                    "triton_full_local" if backend == "auto" else backend
-                ]
-                module = import_module(f"dpgmm.cholesky_update.variants.{module_name}")
-                cls._cholesky_updater = getattr(module, class_name)(device=device)
+                # Imported lazily: Triton is an optional dependency.
+                from dpgmm.cholesky_update.variants.cholesky_update_triton import (
+                    CholeskyUpdateTriton,
+                )
+
+                cls._cholesky_updater = CholeskyUpdateTriton(device=device)
                 return cls._cholesky_updater
             except Exception as e:
                 if backend != "auto":
                     raise
                 logger.warning(
-                    f"Failed to initialize CholeskyUpdateTritonFullLocal, falling back to CholeskyUpdateTorch: {e}"
+                    f"Failed to initialize CholeskyUpdateTriton, falling back to CholeskyUpdateTorch: {e}"
                 )
 
         cls._cholesky_updater = CholeskyUpdateTorch(device=device)
