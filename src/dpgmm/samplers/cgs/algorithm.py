@@ -4,7 +4,7 @@ import os
 import os.path as op
 import random
 from abc import ABC, abstractmethod
-from typing import Dict, List, Literal, Set, Tuple
+from typing import Dict, List, Literal, Set, Tuple, get_args
 
 import numpy as np
 import torch
@@ -22,6 +22,7 @@ from dpgmm.samplers.cgs.state import (
 from dpgmm.utils import file_system as fs_utils
 
 InitStrategy = Literal["init_data_stats"]
+AlphaUpdate = Literal["sweep", "batch", "fixed"]
 
 
 class CollapsedGibbsSampler(ABC, BaseSampler):
@@ -51,6 +52,13 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
             **kwargs: Additional hyperparameters, including:
                 - a (float): Alpha prior shape parameter. Defaults to 1.0.
                 - b (float): Alpha prior rate parameter. Defaults to 1.0.
+                - alpha_update (str): How the concentration parameter alpha is
+                    updated: "sweep" resamples it once at the start of every sweep
+                    over the data, "batch" before every mini-batch, and "fixed"
+                    never. Defaults to "sweep".
+                - alpha (float): Initial value of alpha. Required when
+                    alpha_update is "fixed"; otherwise it is drawn from the
+                    Gamma(a, b) prior when not given.
                 - skip_epochs_logging (int): Epoch interval for saving models. Defaults to 1.
                 - skip_epochs_ll_calc (int): Epoch interval for calculating log-likelihood.
                     Defaults to 1.
@@ -66,7 +74,18 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
         self.a = float(kwargs.get("a", 1.0))
         self.b = float(kwargs.get("b", 1.0))
 
-        self.alpha = self.sample_alpha()
+        self.alpha_update: AlphaUpdate = kwargs.get("alpha_update", "sweep")
+        if self.alpha_update not in get_args(AlphaUpdate):
+            raise ValueError(
+                f"Unknown alpha_update: {self.alpha_update!r}; "
+                f"expected one of {get_args(AlphaUpdate)}"
+            )
+        alpha = kwargs.get("alpha")
+        if alpha is None and self.alpha_update == "fixed":
+            raise ValueError('alpha_update="fixed" requires an alpha value')
+        if alpha is not None and alpha <= 0:
+            raise ValueError(f"alpha must be positive, got {alpha}")
+        self.alpha = float(alpha) if alpha is not None else self.sample_alpha()
 
         self.skip_epochs_logging = int(kwargs.get("skip_epochs_logging", 1))
         self.skip_epochs_ll_calc = int(kwargs.get("skip_epochs_ll_calc", 1))
@@ -269,6 +288,10 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
         """
         Executes the main Collapsed Gibbs Sampling loop to fit the model to the data.
 
+        Each iteration is one full sweep over the data. Alpha is resampled once
+        at the start of every sweep, before every mini-batch, or never, depending
+        on `alpha_update`.
+
         Args:
             iterations_num (int): The total number of sampling iterations to perform.
             data (torch.Tensor): The input dataset as a torch tensor.
@@ -294,6 +317,9 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
             examples_assignment,
             cluster_params,
         ) = self._initialize_fit_state(data, data.detach().cpu().numpy())
+        if self.alpha_update == "fixed":
+            # The configured value wins over one restored from a snapshot.
+            curr_alpha = self.alpha
         n_points = data.shape[0]
         computations_manager = self.create_computations_manager(
             data, cluster_params, self.batch_size
@@ -304,6 +330,10 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
         res: dict[str, list[torch.Tensor]] = {}
 
         for iter_num in range(init_iter, iterations_num):
+            if self.alpha_update == "sweep":
+                curr_alpha = self.update_alpha(
+                    curr_alpha, n_points, len(cluster_assignment)
+                )
             if iter_num % self.skip_epochs_ll_calc == 0:
                 ass_ll = self.data_log_likelihood(
                     cluster_assignment, data, cluster_params
@@ -329,9 +359,10 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
                 disable=not self.verbose,
             )
             for start_batch_index in progress_bar:
-                curr_alpha = self.update_alpha(
-                    curr_alpha, n_points, len(cluster_assignment)
-                )
+                if self.alpha_update == "batch":
+                    curr_alpha = self.update_alpha(
+                        curr_alpha, n_points, len(cluster_assignment)
+                    )
                 data_point_indices = ex_permutation[
                     start_batch_index : start_batch_index + self.batch_size
                 ]
@@ -624,16 +655,22 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
 
     def sample_alpha(self) -> float:
         """
-        Samples an initial value for the concentration parameter alpha from a Gamma prior.
+        Samples an initial value for the concentration parameter alpha from its
+        Gamma(a, b) prior, where b is the rate.
 
         Returns:
             float: A sampled value for alpha.
         """
-        return stats.gamma.rvs(self.a, self.b)
+        return float(stats.gamma.rvs(self.a, scale=1.0 / self.b))
 
     def update_alpha(self, old_alpha: float, n_points: int, k: int) -> float:
         """
         Updates the concentration parameter alpha using auxiliary variable sampling.
+
+        This is the Escobar & West (1995) update for a Gamma(a, b) prior, written
+        with two auxiliary variables as in Teh et al. (2006), "Hierarchical
+        Dirichlet Processes", Appendix A, eqs. (47)-(49), for a single group
+        (J = 1, with k clusters and n points).
 
         Args:
             old_alpha (float): The current value of alpha.
@@ -643,11 +680,10 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
         Returns:
             float: The newly sampled value for alpha.
         """
-        u = stats.bernoulli.rvs(float(n_points) / (n_points + old_alpha))
-        v = stats.beta.rvs(old_alpha + 1.0, n_points)
-
-        new_alpha = np.random.gamma(self.a + k - 1 + u, 1.0 / (self.b - np.log(v)))
-        return new_alpha
+        s = stats.bernoulli.rvs(n_points / (n_points + old_alpha))  # eq. (49)
+        w = stats.beta.rvs(old_alpha + 1.0, n_points)  # eq. (48)
+        # eq. (47): Gamma with shape a + k - s and rate b - log(w)
+        return float(np.random.gamma(self.a + k - s, 1.0 / (self.b - np.log(w))))
 
     def save_model(
         self,
@@ -693,6 +729,7 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
             "a": self.a,
             "b": self.b,
             "alpha_init": self.alpha,
+            "alpha_update": self.alpha_update,
             "device": str(self.device),
         }
 
@@ -721,7 +758,8 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
             f"CollapsedGibbsSampler(init_strategy={self.init_strategy}, "
             f"max_clusters_num={self.max_clusters_num}, batch_size={self.batch_size}, "
             f"a={self.a}, b={self.b}, "
-            f"alpha={self.alpha}, skip_epochs_logging={self.skip_epochs_logging}, "
+            f"alpha={self.alpha}, alpha_update={self.alpha_update}, "
+            f"skip_epochs_logging={self.skip_epochs_logging}, "
             f"skip_epochs_ll_calc={self.skip_epochs_ll_calc}, "
             f"restore_snapshot_pkl_path={self.restore_snapshot_pkl_path})"
         )
