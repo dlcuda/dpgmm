@@ -20,8 +20,11 @@ from dpgmm.samplers.cgs.variants.full_cov.student_t_calculator.student_t_calcula
 
 class FullCovarianceCollapsedGibbsSampler(CollapsedGibbsSampler):
     """
-    Collapsed Gibbs Sampler variant for a Dirichlet Process Gaussian Mixture Model
-    utilizing full covariance matrices.
+    Collapsed Gibbs sampler with a full covariance matrix per cluster and a
+    Normal-inverse-Wishart prior.
+
+    Each cluster's posterior is kept as its mean and the Cholesky factor of its
+    scale matrix, updated in place with rank-1 Cholesky updates as points move.
     """
 
     def __init__(
@@ -34,6 +37,27 @@ class FullCovarianceCollapsedGibbsSampler(CollapsedGibbsSampler):
         cholesky_backend: CholeskyBackend = "auto",
         **kwargs,
     ) -> None:
+        """
+        Initializes the full-covariance Collapsed Gibbs Sampler.
+
+        Args:
+            init_strategy (InitStrategy): How the prior is set. Only
+                ``"init_data_stats"`` is available: the prior mean and scale come
+                from the mean and variance of the data.
+            max_clusters_num (int): Number of clusters in the random initial
+                assignment. The sampler adds and removes clusters as it runs, so
+                the final number can be larger.
+            batch_size (int, optional): Number of points reassigned together.
+                ``1`` is exact collapsed Gibbs sampling; larger batches are faster
+                on a GPU but approximate. Defaults to 1.
+            device (torch.device, optional): Device used for sampler tensors.
+                Defaults to CPU.
+            cholesky_backend (CholeskyBackend, optional): Implementation of the
+                rank-1 Cholesky updates: ``"auto"`` (Triton on CUDA, PyTorch
+                elsewhere), ``"torch"`` or ``"triton"``. Defaults to ``"auto"``.
+            **kwargs: Hyperparameters shared by all samplers; see
+                `CollapsedGibbsSampler`.
+        """
         self.cholesky_backend = cholesky_backend
         super().__init__(init_strategy, max_clusters_num, batch_size, device, **kwargs)
 
@@ -164,5 +188,15 @@ class FullCovarianceCollapsedGibbsSampler(CollapsedGibbsSampler):
         return torch.mean(data, dim=0)
 
     def to(self, device: torch.device) -> FullCovarianceCollapsedGibbsSampler:
+        """
+        Moves the sampler to another device. Call it before `fit` when the data
+        lives on a different device.
+
+        Args:
+            device (torch.device): The target device.
+
+        Returns:
+            The sampler itself, so calls can be chained.
+        """
         self.device = device
         return self

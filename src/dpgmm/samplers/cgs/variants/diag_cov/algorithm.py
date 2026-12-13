@@ -41,8 +41,11 @@ def init_kappa_0() -> float:
 
 class DiagCovarianceCollapsedGibbsSampler(CollapsedGibbsSampler):
     """
-    Collapsed Gibbs Sampler variant for a Dirichlet Process Gaussian Mixture Model
-    enforcing diagonal covariance matrices.
+    Collapsed Gibbs sampler with a diagonal covariance matrix per cluster and an
+    independent Normal-scaled-inverse-chi-squared prior on every dimension.
+
+    Cheaper than the full-covariance sampler ($O(D)$ instead of $O(D^2)$ per point and
+    cluster), at the cost of axis-aligned clusters.
     """
 
     def posterior_params_names(self) -> List[str]:
@@ -217,5 +220,15 @@ class DiagCovarianceCollapsedGibbsSampler(CollapsedGibbsSampler):
         return torch.mean(data, dim=0)
 
     def to(self, device: torch.device) -> DiagCovarianceCollapsedGibbsSampler:
+        """
+        Moves the sampler to another device. Call it before `fit` when the data
+        lives on a different device.
+
+        Args:
+            device (torch.device): The target device.
+
+        Returns:
+            The sampler itself, so calls can be chained.
+        """
         self.device = device
         return self
