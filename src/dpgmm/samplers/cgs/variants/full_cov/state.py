@@ -79,8 +79,7 @@ class FullCovarianceParametersKeeper(PriorPosteriorParametersKeeper):
         )
         self.n_components = n_components
         self.cholesky_updater = CholeskyUpdateAdapter.get_cholesky_updater(
-            device=self.device,
-            backend=self.cholesky_backend
+            device=self.device, backend=self.cholesky_backend
         )
 
     def posterior_parameter_names(self) -> List[str]:
