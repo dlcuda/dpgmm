@@ -1,4 +1,8 @@
-# dpgmm
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dlcuda/dpgmm/main/docs/_static/logo.svg" alt="dpgmm logo" width="120">
+</p>
+
+<h1 align="center">dpgmm</h1>
 
 **dpgmm** is a library implementing high-performance `MCMC` sampler for Dirichlet Process Gaussian Mixture Models (`DPGMM`). Built on `PyTorch` and accelerated with `Triton` kernels, it is designed to handle high-dimensional data efficiently.
 
