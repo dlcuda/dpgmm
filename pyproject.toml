@@ -20,6 +20,11 @@ dependencies = [
     "wandb>=0.27.0",
 ]
 
+[project.urls]
+Documentation = "https://dlcuda.github.io/dpgmm/"
+Repository = "https://github.com/dlcuda/dpgmm"
+Changelog = "https://dlcuda.github.io/dpgmm/changelog.html"
+
 [dependency-groups]
 dev = [
     "mypy>=1.19.1",
@@ -29,7 +34,14 @@ dev = [
     "safety>=3.7.0",
     "xenon>=0.9.3",
     "go-task-bin>=3.48.0",
-    "pdoc>=16.0.0",
+]
+docs = [
+    "myst-parser>=4",
+    "pydata-sphinx-theme>=0.16",
+    "sphinx>=8",
+    "sphinx-copybutton>=0.5",
+    "sphinx-design>=0.6",
+    "sphinxcontrib-bibtex>=2.6",
 ]
 
 [build-system]
