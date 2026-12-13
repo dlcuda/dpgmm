@@ -1,17 +1,32 @@
 from __future__ import annotations
 
-from typing import Literal, Optional, Union
+from typing import List, Literal, Optional, Tuple, Union
 
 import numpy as np
 import torch
+from torch.distributions import Distribution, Independent, StudentT
 
 from dpgmm.samplers.base import BaseSampler, BaseSamplerFitResult
+from dpgmm.samplers.cgs.variants.base.utils import init_kappa_0, init_nu_0
+from dpgmm.utils.distributions.multivariate_student_t import MultivariateStudentT
 
 SamplerType = Literal["cgs"]
 CovarianceType = Literal["full", "diag"]
 
 
 class DPGMM:
+    """
+    A Dirichlet process Gaussian mixture model with a scikit-learn-like interface.
+
+    `DPGMM` wraps a sampler, fits it with `fit`, and then answers questions about
+    the fitted mixture: hard labels (`cluster`), cluster probabilities
+    (`soft_cluster`) and the log-density (`density`).
+
+    Example:
+        >>> model = DPGMM(covariance_type="full", max_clusters_num=10)
+        >>> labels = model.fit(data, iterations_num=100).cluster()
+    """
+
     def __init__(
         self,
         sampler: Optional[BaseSampler] = None,
@@ -20,6 +35,23 @@ class DPGMM:
         device: torch.device = torch.device("cpu"),
         **kwargs,
     ):
+        """
+        Creates the model and, unless one is given, its sampler.
+
+        Args:
+            sampler (BaseSampler, optional): A ready sampler to use. When given,
+                `inference_method` and `**kwargs` are ignored, and `covariance_type`
+                must match the sampler.
+            inference_method (str, optional): The inference algorithm. Only
+                ``"cgs"`` (collapsed Gibbs sampling) is available. Defaults to ``"cgs"``.
+            covariance_type (str, optional): ``"full"`` or ``"diag"`` cluster
+                covariances. Defaults to ``"full"``.
+            device (torch.device, optional): Device for the sampler and the data.
+                Defaults to CPU.
+            **kwargs: Passed to the sampler, e.g. ``init_strategy``,
+                ``max_clusters_num``, ``batch_size`` or the hyperparameters listed
+                in `CollapsedGibbsSampler`.
+        """
         self.device = device
         self.covariance_type = covariance_type
         self._fit_result: Optional[BaseSamplerFitResult] = None
@@ -57,6 +89,15 @@ class DPGMM:
         )
 
     def to(self, device: torch.device) -> DPGMM:
+        """
+        Moves the model and its sampler to another device.
+
+        Args:
+            device (torch.device): The target device.
+
+        Returns:
+            The model itself, so calls can be chained.
+        """
         self.device = device
         self.sampler.to(self.device)
         return self
@@ -67,11 +108,36 @@ class DPGMM:
         iterations_num: int = 100,
         out_dir: Optional[str] = None,
     ) -> DPGMM:
+        """
+        Runs the sampler on the data.
+
+        Args:
+            data (np.ndarray | torch.Tensor): Data of shape (N, D). It is moved to
+                the model's device.
+            iterations_num (int, optional): Number of sweeps over the data.
+                Defaults to 100.
+            out_dir (str, optional): Directory for snapshots (``cgs_<i>.pkl``).
+                Defaults to None, which saves nothing.
+
+        Returns:
+            The fitted model itself, so calls can be chained.
+        """
         self._data = torch.as_tensor(data, device=self.device)
         self._fit_result = self.sampler.fit(
             iterations_num=iterations_num, data=self._data, out_dir=out_dir
         )
         return self
+
+    @property
+    def result(self) -> BaseSamplerFitResult:
+        """
+        The dictionary returned by the sampler in the last `fit`, with
+        ``cluster_params``, ``cluster_assignment`` and ``alpha``.
+
+        Raises:
+            RuntimeError: If the model has not been fitted yet.
+        """
+        return self._require_fit()
 
     def _require_fit(self) -> BaseSamplerFitResult:
         if self._fit_result is None:
@@ -80,7 +146,8 @@ class DPGMM:
 
     def cluster(self) -> np.ndarray:
         """
-        Returns the MAP cluster assignment for each data point as a flat integer array.
+        Returns the cluster of every training point in the final sample of the
+        Markov chain.
 
         Returns:
             np.ndarray: Array of shape (N,) with cluster indices.
@@ -92,115 +159,106 @@ class DPGMM:
 
     def soft_cluster(self, x: Union[np.ndarray, torch.Tensor]) -> torch.Tensor:
         """
-        Returns the posterior probability of each point belonging to each cluster.
+        Returns the probability of each point belonging to each fitted cluster.
+
+        Cluster ``k`` is weighted by its size and scored with its posterior
+        predictive (a Student-t distribution), so the probabilities account for the
+        uncertainty in the cluster's mean and covariance.
 
         Args:
-            x: Shape (D,) or (N, D).
+            x (np.ndarray | torch.Tensor): Points of shape (D,) or (N, D).
 
         Returns:
-            torch.Tensor: Shape (N, K) where entry [i, k] is p(z_i = k | x_i).
+            torch.Tensor: Shape (N, K); entry ``[i, k]`` is ``p(z_i = k | x_i)``.
         """
-        result = self._require_fit()
-
-        x_tensor = torch.as_tensor(x, dtype=torch.float32, device=self.device)
-        if x_tensor.dim() == 1:
-            x_tensor = x_tensor.unsqueeze(0)
-
-        cluster_assignment = result["cluster_assignment"]
-        params = result["cluster_params"]
-        n_clusters = len(cluster_assignment)
-        cluster_sizes = torch.tensor(
-            [len(c) for c in cluster_assignment],
-            dtype=torch.float32,
-            device=self.device,
-        )
-        log_weights = torch.log(cluster_sizes / cluster_sizes.sum())  # (K,)
-
-        if self.covariance_type == "full":
-            from torch.distributions import MultivariateNormal
-
-            log_pdfs = torch.stack(
-                [
-                    MultivariateNormal(
-                        loc=params["mean"][k],
-                        scale_tril=params["cov_chol"][k],
-                    ).log_prob(x_tensor)
-                    for k in range(n_clusters)
-                ]
-            )  # (K, N)
-
-        elif self.covariance_type == "diag":
-            from torch.distributions import Normal
-
-            log_pdfs = torch.stack(
-                [
-                    Normal(loc=params["mean"][k], scale=params["var"][k].sqrt())
-                    .log_prob(x_tensor)
-                    .sum(dim=-1)
-                    for k in range(n_clusters)
-                ]
-            )  # (K, N)
-
-        else:
-            raise ValueError(f"Unsupported covariance type: {self.covariance_type}")
-
-        log_numerators = log_weights.unsqueeze(1) + log_pdfs  # (K, N)
-        log_denominator = torch.logsumexp(log_numerators, dim=0, keepdim=True)  # (1, N)
-        posteriors = torch.exp(log_numerators - log_denominator)  # (K, N)
-        return posteriors.T  # (N, K)
+        log_joint = self._log_weighted_predictives(x)  # (K, N)
+        return torch.softmax(log_joint, dim=0).T
 
     def density(self, x: Union[np.ndarray, torch.Tensor]) -> torch.Tensor:
         """
-        Evaluates the mixture log-density at point(s) x using the fitted cluster parameters.
+        Evaluates the log-density of the fitted mixture at the given points.
+
+        The density is the size-weighted mixture of the clusters' posterior
+        predictive Student-t distributions. The small probability of a new,
+        unseen cluster (weight ``alpha / (N + alpha)``) is left out.
 
         Args:
-            x: A single point or batch of points, shape (D,) or (N, D).
+            x (np.ndarray | torch.Tensor): Points of shape (D,) or (N, D).
 
         Returns:
-            torch.Tensor: Log-density value(s) of shape (N,).
+            torch.Tensor: Log-density values of shape (N,).
         """
-        result = self._require_fit()
+        return torch.logsumexp(self._log_weighted_predictives(x), dim=0)
 
+    def _log_weighted_predictives(
+        self, x: Union[np.ndarray, torch.Tensor]
+    ) -> torch.Tensor:
+        """Returns ``log(n_k / N) + log p_k(x)`` with shape (K, N)."""
+        result = self._require_fit()
         x_tensor = torch.as_tensor(x, dtype=torch.float32, device=self.device)
         if x_tensor.dim() == 1:
             x_tensor = x_tensor.unsqueeze(0)
 
-        cluster_assignment = result["cluster_assignment"]
-        params = result["cluster_params"]
-        n_clusters = len(cluster_assignment)
-        cluster_sizes = torch.tensor(
-            [len(c) for c in cluster_assignment],
+        sizes = torch.tensor(
+            [len(c) for c in result["cluster_assignment"]],
             dtype=torch.float32,
             device=self.device,
         )
-        log_weights = torch.log(cluster_sizes / cluster_sizes.sum())  # (K,)
+        log_weights = torch.log(sizes / sizes.sum())
+        log_pdfs = torch.stack(
+            [
+                component.log_prob(x_tensor)
+                for component in self._predictive_components(result, sizes)
+            ]
+        )
+        return log_weights.unsqueeze(1) + log_pdfs
 
-        if self.covariance_type == "full":
-            from torch.distributions import MultivariateNormal
+    def _predictive_components(
+        self, result: BaseSamplerFitResult, sizes: torch.Tensor
+    ) -> List[Distribution]:
+        """
+        Builds each cluster's posterior predictive distribution.
 
-            log_pdfs = torch.stack(
-                [
-                    MultivariateNormal(
-                        loc=params["mean"][k],
-                        scale_tril=params["cov_chol"][k],
-                    ).log_prob(x_tensor)  # (N,)
-                    for k in range(n_clusters)
-                ]
-            )  # (K, N)
+        The stored cluster parameters are the Normal-inverse-Wishart (or, for
+        diagonal covariances, Normal-scaled-inverse-chi-squared) posterior
+        parameters, not a covariance. Their predictive is a Student-t
+        distribution with the scale and degrees of freedom below.
+        """
+        params = result["cluster_params"]
+        data_dim = int(torch.as_tensor(params["mean"][0]).shape[-1])
+        kappa_0, nu_0 = init_kappa_0(), init_nu_0(data_dim)
 
-        elif self.covariance_type == "diag":
-            from torch.distributions import Normal
+        components: List[Distribution] = []
+        for k, n_k in enumerate(sizes):
+            mean = torch.as_tensor(
+                params["mean"][k], dtype=torch.float32, device=self.device
+            )
+            kappa_n, nu_n = kappa_0 + n_k, nu_0 + n_k
+            if self.covariance_type == "full":
+                dof, scale_tril = self._full_predictive(
+                    params["cov_chol"][k], kappa_n, nu_n, data_dim
+                )
+                components.append(
+                    MultivariateStudentT(loc=mean, scale_tril=scale_tril, df=dof)
+                )
+            elif self.covariance_type == "diag":
+                var = torch.as_tensor(
+                    params["var"][k], dtype=torch.float32, device=self.device
+                )
+                std = torch.sqrt((kappa_n + 1.0) / kappa_n * var)
+                components.append(Independent(StudentT(nu_n, mean, std), 1))
+            else:
+                raise ValueError(f"Unsupported covariance type: {self.covariance_type}")
+        return components
 
-            log_pdfs = torch.stack(
-                [
-                    Normal(loc=params["mean"][k], scale=params["var"][k].sqrt())
-                    .log_prob(x_tensor)  # (N, D)
-                    .sum(dim=-1)  # (N,)
-                    for k in range(n_clusters)
-                ]
-            )  # (K, N)
-
-        else:
-            raise ValueError(f"Unsupported covariance type: {self.covariance_type}")
-
-        return torch.logsumexp(log_weights.unsqueeze(1) + log_pdfs, dim=0)  # (N,)
+    def _full_predictive(
+        self,
+        cov_chol: torch.Tensor,
+        kappa_n: torch.Tensor,
+        nu_n: torch.Tensor,
+        data_dim: int,
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Degrees of freedom and scale factor of a full-covariance predictive."""
+        dof = nu_n - data_dim + 1.0
+        chol = torch.as_tensor(cov_chol, dtype=torch.float32, device=self.device)
+        return dof, torch.sqrt((kappa_n + 1.0) / (kappa_n * dof)) * chol
