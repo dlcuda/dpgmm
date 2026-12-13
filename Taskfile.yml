@@ -21,9 +21,15 @@ tasks:
       - uv build
 
   build-docs:
-    desc: Build docs in HTML format using PDoc
+    desc: Build the Sphinx docs (warnings are errors) into docs/_build/html
     cmds:
-      - pdoc {{.SRC}}/dpgmm -o ./docs --math
+      - uv run --group docs sphinx-build -b html -W --keep-going docs docs/_build/html
+
+  serve-docs:
+    desc: Build the docs and serve them on http://localhost:8000
+    deps: [build-docs]
+    cmds:
+      - uv run python -m http.server 8000 -d docs/_build/html
 
   complexity:
     desc: Check code complexity with Xenon

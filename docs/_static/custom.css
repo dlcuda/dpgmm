@@ -1,0 +1,55 @@
+/* Brand colours: indigo primary, sky secondary (matches the logo). */
+html[data-theme="light"] {
+  --pst-color-primary: #4f46e5;
+  --pst-color-secondary: #0ea5e9;
+  --pst-color-link: #4f46e5;
+  --pst-color-link-hover: #3730a3;
+}
+html[data-theme="dark"] {
+  --pst-color-primary: #818cf8;
+  --pst-color-secondary: #38bdf8;
+  --pst-color-link: #a5b4fc;
+  --pst-color-link-hover: #c7d2fe;
+}
+
+/* Landing page hero (the home page's section id is "dpgmm"). */
+section#dpgmm > h1 {
+  margin-top: 2rem;
+  font-size: 3rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin-bottom: 0.25rem;
+}
+.hero {
+  padding-bottom: 1.5rem;
+}
+.hero > p {
+  display: inline-block;
+  margin-right: 0.5rem;
+}
+.hero .tagline {
+  font-size: 1.3rem;
+  color: var(--pst-color-text-muted);
+  max-width: 44rem;
+  margin-bottom: 1.5rem;
+}
+
+/* Feature cards: a little lift on hover. */
+.sd-card {
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.sd-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+}
+
+/* Equations: a touch more room. */
+div.math {
+  margin: 1rem 0;
+}
+
+/* Long class names in the page outline wrap instead of being cut off. */
+.bd-toc-nav code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

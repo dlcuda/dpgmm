@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="dpgmm">
+  <title>dpgmm</title>
+  <g fill-opacity="0.72">
+    <ellipse cx="24" cy="38" rx="17" ry="10" transform="rotate(-35 24 38)" fill="#4f46e5"/>
+    <ellipse cx="40" cy="26" rx="14" ry="8" transform="rotate(25 40 26)" fill="#0ea5e9"/>
+    <ellipse cx="43" cy="45" rx="9" ry="6" transform="rotate(-10 43 45)" fill="#14b8a6"/>
+  </g>
+</svg>

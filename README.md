@@ -2,6 +2,8 @@
 
 **dpgmm** is a library implementing high-performance `MCMC` sampler for Dirichlet Process Gaussian Mixture Models (`DPGMM`). Built on `PyTorch` and accelerated with `Triton` kernels, it is designed to handle high-dimensional data efficiently.
 
+📖 **Documentation:** https://dlcuda.github.io/dpgmm/
+
 ## Key Features
 
 **High Performance**: Optimized Gibbs sampling leveraging GPU acceleration via `PyTorch` and `Triton` kernels.
@@ -22,7 +24,7 @@ The package is available on [PyPI](https://pypi.org/project/dpgmm/):
 pip install dpgmm
 ```
 
-For `triton` accelerated experience, you need to install it `triton` manually. For now, for development on HPC clusters, we recommend building this package from source using `uv` or `pip`.
+On CUDA devices `dpgmm` uses `Triton` kernels, which come with the Linux CUDA builds of `PyTorch`. Without `Triton` it falls back to plain `PyTorch`. For development on HPC clusters, we recommend building this package from source using `uv` or `pip`.
 
 ## Usage
 
@@ -134,8 +136,6 @@ print(f"KL(Joint || Marginals Prod):  {dkl_joint_prod:.4f}")
 
 ## Integrations & observability
 
-## Integrations & observability
-
 The sampler supports W&B out of the box for tracking loss curves, cluster evolution, and system metrics. To enable experiment tracking, run `wandb login` once on your machine (credentials should be cached) or export your API key:
 
 ```bash
@@ -154,17 +154,17 @@ If neither `wandb login` nor `WANDB_API_KEY` is set, tracking is silently skippe
 
 ## Benchmarks
 
-Thanks to `Triton` kernels, `dpgmm` achieves significant speedups compared to standard implementations, especially in high-dimensional experiments. The following table showcases the average iteration time (in seconds) for $N=1000$ points using the full covariance model.
+Thanks to `Triton` kernels, `dpgmm` achieves significant speedups compared to standard implementations, especially in high-dimensional experiments. The following table showcases the average iteration time (in seconds) for N = 1000 points using the full covariance model.
 
 | Data dim | PyTorch CPU [s]       | Optimized GPU [s]  | Speedup        |
 | -------- | --------------------- | ------------------ | -------------- |
-| 128      | $2.893 \pm 0.702$     | $0.656 \pm 0.004$  | $\times 4.41$  |
-| 256      | $6.300 \pm 1.237$     | $0.520 \pm 0.027$  | $\times 12.11$ |
-| 512      | $23.857 \pm 1.843$    | $0.456 \pm 0.018$  | $\times 52.36$ |
-| 1024     | $53.204 \pm 2.394$    | $1.196 \pm 0.024$  | $\times 44.47$ |
-| 2048     | $140.795 \pm 4.535$   | $3.141 \pm 0.138$  | $\times 44.83$ |
-| 4096     | $494.269 \pm 6.651$   | $13.414 \pm 0.611$ | $\times 36.85$ |
-| 8192     | $3479.447 \pm 72.901$ | $37.880 \pm 1.458$ | $\times 91.85$ |
+| 128      | 2.893 ± 0.702     | 0.656 ± 0.004  | ×4.41  |
+| 256      | 6.300 ± 1.237     | 0.520 ± 0.027  | ×12.11 |
+| 512      | 23.857 ± 1.843    | 0.456 ± 0.018  | ×52.36 |
+| 1024     | 53.204 ± 2.394    | 1.196 ± 0.024  | ×44.47 |
+| 2048     | 140.795 ± 4.535   | 3.141 ± 0.138  | ×44.83 |
+| 4096     | 494.269 ± 6.651   | 13.414 ± 0.611 | ×36.85 |
+| 8192     | 3479.447 ± 72.901 | 37.880 ± 1.458 | ×91.85 |
 
 ## Development
 
