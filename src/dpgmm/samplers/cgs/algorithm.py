@@ -27,8 +27,11 @@ AlphaUpdate = Literal["sweep", "batch", "fixed"]
 
 class CollapsedGibbsSampler(ABC, BaseSampler):
     """
-    Abstract base class for implementing Collapsed Gibbs Sampling for
-    Dirichlet Process Gaussian Mixture Models (DPGMM).
+    Base class of the collapsed Gibbs samplers for Dirichlet process Gaussian
+    mixture models.
+
+    Use one of its subclasses, `FullCovarianceCollapsedGibbsSampler` or
+    `DiagCovarianceCollapsedGibbsSampler`.
     """
 
     def __init__(
@@ -43,28 +46,34 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
         Initializes the Collapsed Gibbs Sampler.
 
         Args:
-            init_strategy (InitStrategy): Strategy to initialize cluster statistics.
-            max_clusters_num (int): The maximum initial number of clusters to consider.
-            batch_size (int, optional): Number of data points to process in a batch.
-                Defaults to 1.
+            init_strategy (InitStrategy): How the prior is set. Only
+                ``"init_data_stats"`` is available: the prior mean and scale come
+                from the mean and variance of the data.
+            max_clusters_num (int): Number of clusters in the random initial
+                assignment. The sampler adds and removes clusters as it runs, so
+                the final number can be larger.
+            batch_size (int, optional): Number of points reassigned together.
+                ``1`` is exact collapsed Gibbs sampling; larger batches are faster
+                on a GPU but approximate. Defaults to 1.
             device (torch.device, optional): Device used for sampler tensors.
                 Defaults to CPU.
             **kwargs: Additional hyperparameters, including:
-                - a (float): Alpha prior shape parameter. Defaults to 1.0.
-                - b (float): Alpha prior rate parameter. Defaults to 1.0.
-                - alpha_update (str): How the concentration parameter alpha is
-                    updated: "sweep" resamples it once at the start of every sweep
-                    over the data, "batch" before every mini-batch, and "fixed"
-                    never. Defaults to "sweep".
-                - alpha (float): Initial value of alpha. Required when
-                    alpha_update is "fixed"; otherwise it is drawn from the
-                    Gamma(a, b) prior when not given.
-                - skip_epochs_logging (int): Epoch interval for saving models. Defaults to 1.
-                - skip_epochs_ll_calc (int): Epoch interval for calculating log-likelihood.
-                    Defaults to 1.
-                - restore_snapshot_pkl_path (str): Path to a saved model snapshot to resume
-                    training. Defaults to None.
-                - verbose (bool): Whether to enable logging output. Defaults to True.
+
+                - ``a`` (float): Shape of the Gamma prior on alpha. Defaults to 1.0.
+                - ``b`` (float): Rate of the Gamma prior on alpha. Defaults to 1.0.
+                - ``alpha_update`` (str): When alpha is resampled: ``"sweep"``
+                  (once per sweep over the data, the default), ``"batch"``
+                  (before every mini-batch) or ``"fixed"`` (never).
+                - ``alpha`` (float): Initial value of alpha. Required when
+                  ``alpha_update`` is ``"fixed"``; otherwise drawn from the prior
+                  when not given.
+                - ``skip_epochs_logging`` (int): Save a snapshot every this many
+                  iterations (the last one is always saved). Defaults to 1.
+                - ``skip_epochs_ll_calc`` (int): Compute the log-likelihood every
+                  this many iterations. Defaults to 1.
+                - ``restore_snapshot_pkl_path`` (str): Path of a ``cgs_<i>.pkl``
+                  snapshot to resume from, at iteration ``i + 1``. Defaults to None.
+                - ``verbose`` (bool): Whether to log progress. Defaults to True.
         """
         self.init_strategy = init_strategy
         self.max_clusters_num = max_clusters_num
@@ -293,21 +302,25 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
         on `alpha_update`.
 
         Args:
-            iterations_num (int): The total number of sampling iterations to perform.
-            data (torch.Tensor): The input dataset as a torch tensor.
-            out_dir (str | None, optional): Directory to save model snapshots. Defaults to None.
+            iterations_num (int): Index of the last iteration plus one. A run
+                resumed from snapshot ``i`` performs ``iterations_num - i - 1``
+                iterations.
+            data (torch.Tensor): Data of shape (N, D), on the sampler's device.
+            out_dir (str | None, optional): Directory for ``cgs_<i>.pkl``
+                snapshots; created if missing. Defaults to None (no snapshots).
 
         Returns:
-            BaseSamplerFitResult: A dictionary containing the final `cluster_params`, `cluster_assignment`,
-                and `alpha` concentration parameter.
+            BaseSamplerFitResult: A dictionary with the final ``cluster_params``,
+            ``cluster_assignment`` and ``alpha``.
         """
-        self._init_wandb()
-
         if data.device != self.device:
             raise ValueError(
                 f"Data is on device {data.device}, but sampler is set to {self.device}. "
                 "Please move the sampler to the correct device using .to(device) before calling fit."
             )
+        if out_dir is not None:
+            fs_utils.create_dir_if_not_exists(out_dir)
+        self._init_wandb()
 
         (
             init_iter,
@@ -765,5 +778,15 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
         )
 
     def to(self, device: torch.device) -> CollapsedGibbsSampler:
+        """
+        Moves the sampler to another device. Call it before `fit` when the data
+        lives on a different device.
+
+        Args:
+            device (torch.device): The target device.
+
+        Returns:
+            The sampler itself, so calls can be chained.
+        """
         self.device = device
         return self
