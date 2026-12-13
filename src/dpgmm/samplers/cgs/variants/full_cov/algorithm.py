@@ -63,7 +63,7 @@ class FullCovarianceCollapsedGibbsSampler(CollapsedGibbsSampler):
         cluster_cov = cov_0 + cluster_data.T @ cluster_data
         cluster_cov += kappa_0 * torch.outer(mean_0, mean_0)
         cluster_cov -= (kappa_0 + n_cluster) * torch.outer(cluster_mean, cluster_mean)
-        return {"mean": cluster_mean, "cov_chol": torch.cholesky(cluster_cov)}
+        return {"mean": cluster_mean, "cov_chol": torch.linalg.cholesky(cluster_cov)}
 
     def compute_prior_params(
         self, data: Tensor, components_num: int
@@ -80,7 +80,7 @@ class FullCovarianceCollapsedGibbsSampler(CollapsedGibbsSampler):
         """
         mean_0 = self.init_mean(data)
         cov_0 = self.init_cov(data, components_num)
-        return {"mean_0": mean_0, "cov_chol_0": torch.cholesky(cov_0)}
+        return {"mean_0": mean_0, "cov_chol_0": torch.linalg.cholesky(cov_0)}
 
     def get_t_student_calc(self, data_dim: int) -> StudentTCalculator:
         """Provides the Student-t probability calculator for full covariances."""
