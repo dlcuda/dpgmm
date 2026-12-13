@@ -15,7 +15,7 @@ from dpgmm.cholesky_update.cholesky_update_adapter import CholeskyUpdateAdapter
 
 KAPPA_0 = 0.01
 N_POINTS = 2000
-DIM = 64  # > 32 so that rows are split across warps in the fused kernels
+DIM = 64  # > 32 so that rows are split across warps in the Triton kernel
 EPOCHS = 2
 # IEEE float32 (torch, CPU) gives |log-det drift| ~3e-8 and row error ~1.3e-5.
 # A mean sqrt bias of 0.05 ulp gives ~-3.4e-3, 0.15 ulp ~-1.0e-2.
@@ -25,7 +25,7 @@ MAX_REL_ROW_ERROR = 2e-4
 
 def _cases():
     yield pytest.param("torch", "cpu", id="torch-cpu")
-    for backend in ("torch", "triton_full_local", "triton_full_barrier"):
+    for backend in ("torch", "triton_full_local"):
         yield pytest.param(
             backend,
             "cuda",

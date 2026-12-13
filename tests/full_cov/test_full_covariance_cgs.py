@@ -130,15 +130,10 @@ def test_explicit_backend_survives_state_device_move(monkeypatch, toy_data):
     assert sampler._wandb_config()["cholesky_backend"] == "torch"
 
 
-@pytest.mark.parametrize(
-    "backend", ["triton_full", "triton_full_barrier", "triton_full_local"]
-)
-def test_explicit_triton_backend_does_not_silently_use_cpu_torch(
-    monkeypatch, toy_data, backend
-):
+def test_explicit_triton_backend_does_not_silently_use_cpu_torch(monkeypatch, toy_data):
     monkeypatch.delenv("TRITON_INTERPRET", raising=False)
     sampler = FullCovarianceCollapsedGibbsSampler(
-        "init_data_stats", 2, cholesky_backend=backend, verbose=False
+        "init_data_stats", 2, cholesky_backend="triton_full_local", verbose=False
     )
     data = torch.tensor(toy_data)
     prior = sampler.compute_prior_params(data, 2)

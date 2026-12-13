@@ -8,16 +8,9 @@ from loguru import logger
 from dpgmm.cholesky_update.cholesky_update_base import CholeskyUpdateBase
 from dpgmm.cholesky_update.variants.cholesky_update_torch import CholeskyUpdateTorch
 
-CholeskyBackend = Literal[
-    "auto", "torch", "triton_full", "triton_full_barrier", "triton_full_local"
-]
+CholeskyBackend = Literal["auto", "torch", "triton_full_local"]
 
 _TRITON_IMPLEMENTATIONS = {
-    "triton_full": ("cholesky_update_triton_full", "CholeskyUpdateTritonFull"),
-    "triton_full_barrier": (
-        "cholesky_update_triton_full_barrier",
-        "CholeskyUpdateTritonFullBarrier",
-    ),
     "triton_full_local": (
         "cholesky_update_triton_full_local",
         "CholeskyUpdateTritonFullLocal",
