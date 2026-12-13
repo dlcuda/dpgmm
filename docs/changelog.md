@@ -14,6 +14,17 @@
 - `DPGMM.density` and `DPGMM.soft_cluster` used the Normal-inverse-Wishart scale
   matrix as the covariance, which made every cluster far too wide. They now use
   the clusters' posterior predictive Student-t distributions.
+- `EntanglementEstimator` used the diagonal of the Cholesky factor as the scale
+  of the marginals, and `calculate_symmetric_dkl` inverted the log-ratio instead
+  of negating it. Both estimates are now correct.
+- `ComplexityEstimator` divided the variance of its baseline Gaussian by
+  $K^{2/D}$, which inflated the relative entropy. The baseline now has the
+  data's maximum-likelihood variance, as in Jamroż et al. (2020), and the
+  `clusters_num` argument is deprecated.
+- `DiagCovTraceReader.prepare_t_student_mixture` passed variances where standard
+  deviations were expected.
+- Mixtures from `FullCovTraceReader.prepare_t_student_mixture` return one
+  log-density per point.
 - `fit` creates `out_dir` if it does not exist. Before, snapshots were silently
   not saved.
 - Importing `dpgmm.visualisation` before `dpgmm.datasets` no longer fails with
