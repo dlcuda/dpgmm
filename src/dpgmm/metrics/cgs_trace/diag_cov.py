@@ -32,7 +32,8 @@ class DiagCovTStudentParams(BaseModelWithTensorsAllowed):
 
 class DiagCovTraceReader(TraceReader):
     """
-    Trace reader for extracting and processing parameters from a diagonal covariance DPGMM trace.
+    Turns a diagonal-covariance snapshot into a mixture of the clusters' posterior
+    predictive Student-t distributions, weighted by cluster size plus alpha.
     """
 
     def __init__(self, trace):
@@ -102,7 +103,9 @@ class DiagCovTraceReader(TraceReader):
 
         cat_distr = Categorical(probs=cluster_weights_norm)
 
-        component_dist = Independent(StudentT(df=dofs, loc=means, scale=vars_), 1)
+        component_dist = Independent(
+            StudentT(df=dofs, loc=means, scale=torch.sqrt(vars_)), 1
+        )
 
         mixture = MixtureSameFamily(cat_distr, component_dist)
         return mixture

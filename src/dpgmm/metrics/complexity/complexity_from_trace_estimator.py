@@ -9,8 +9,7 @@ from dpgmm.metrics.complexity.complexity_estimator import ComplexityEstimator
 
 class ComplexityFromTraceEstimator(ComplexityEstimator):
     """
-    A factory-like class that initializes a ComplexityEstimator directly from
-    saved DPGMM trace and data files.
+    `ComplexityEstimator` for a full-covariance snapshot saved by ``fit``.
     """
 
     def __init__(
@@ -20,11 +19,12 @@ class ComplexityFromTraceEstimator(ComplexityEstimator):
         samples_num: int = 2000,
     ):
         """
-        Initializes the complexity estimator by parsing trace outputs.
+        Reads the mixture from one snapshot and the data from another.
 
         Args:
-            trace_path (str): File path to the pickled model trace.
-            data_trace_path (str): File path to the pickled data trace.
+            trace_path (str): The snapshot to measure, e.g. ``out/cgs_99.pkl``.
+            data_trace_path (str): The snapshot that holds the data, which is the
+                first one, ``cgs_0.pkl``.
             samples_num (int, optional): Number of samples for entropy estimation.
                 Defaults to 2000.
 
@@ -45,6 +45,5 @@ class ComplexityFromTraceEstimator(ComplexityEstimator):
         super().__init__(
             mixture_distr=mixture_distr,
             data=data,
-            clusters_num=trace_reader.clusters_num,
             samples_num=samples_num,
         )

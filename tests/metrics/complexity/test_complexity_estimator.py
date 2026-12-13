@@ -24,7 +24,7 @@ def mock_mixture_distr():
 @pytest.fixture
 def estimator(mock_mixture_distr, mock_data):
     return ComplexityEstimator(
-        mixture_distr=mock_mixture_distr, data=mock_data, clusters_num=3, samples_num=50
+        mixture_distr=mock_mixture_distr, data=mock_data, samples_num=50
     )
 
 
@@ -64,3 +64,23 @@ def test_internal_estimate_entropy_logic(estimator):
     calculated_tensor = estimator.estimate_entropy(test_sample)
 
     assert calculated_tensor.item() == pytest.approx(expected_val, rel=1e-5)
+
+
+def test_relative_entropy_matches_closed_form():
+    # The baseline is N(data mean, diag(data variance)) ~ N(0, I) here. For
+    # p = N(0, sigma^2 I) in D dimensions, KL(p || m) = D (-log sigma + sigma^2 / 2 - 1 / 2).
+    torch.manual_seed(0)
+    data = torch.randn(200_000, 2)
+    sigma = 0.5
+    mixture = dist.Independent(dist.Normal(torch.zeros(2), sigma * torch.ones(2)), 1)
+    estimator = ComplexityEstimator(mixture, data, samples_num=200_000)
+
+    expected = 2 * (-np.log(sigma) + sigma**2 / 2 - 0.5)
+    assert estimator.estimate_entropy_with_sampling() == pytest.approx(
+        expected, abs=0.02
+    )
+
+
+def test_clusters_num_is_deprecated(mock_mixture_distr, mock_data):
+    with pytest.warns(DeprecationWarning):
+        ComplexityEstimator(mock_mixture_distr, mock_data, 3, 50)

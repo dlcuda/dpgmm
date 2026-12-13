@@ -148,3 +148,22 @@ def test_log_prob_against_scipy():
     )
 
     np.testing.assert_allclose(logp_torch, logp_scipy, rtol=1e-5, atol=1e-5)
+
+
+def test_mixture_log_prob_has_one_value_per_point():
+    from torch.distributions import Categorical, MixtureSameFamily
+
+    loc = torch.tensor([[0.0, 0.0], [3.0, 3.0]])
+    scale_tril = torch.eye(2).expand(2, 2, 2)
+    df = torch.tensor([5.0, 8.0])
+    components = MultivariateStudentT(df=df, loc=loc, scale_tril=scale_tril)
+    mixture = MixtureSameFamily(Categorical(probs=torch.tensor([0.3, 0.7])), components)
+    x = torch.randn(10, 2)
+
+    log_p = mixture.log_prob(x)
+
+    expected = torch.logsumexp(
+        torch.log(torch.tensor([0.3, 0.7])) + components.log_prob(x), dim=-1
+    )
+    assert log_p.shape == (10,)
+    assert torch.allclose(log_p, expected)
