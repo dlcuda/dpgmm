@@ -30,7 +30,9 @@ def _cases():
             backend,
             "cuda",
             id=f"{backend}-cuda",
-            marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA"),
+            marks=pytest.mark.skipif(
+                not torch.cuda.is_available(), reason="needs CUDA"
+            ),
         )
 
 
