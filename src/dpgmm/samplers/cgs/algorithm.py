@@ -638,6 +638,11 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
         """
         Updates the concentration parameter alpha using auxiliary variable sampling.
 
+        This is the Escobar & West (1995) update for a Gamma(a, b) prior, written
+        with two auxiliary variables as in Teh et al. (2006), "Hierarchical
+        Dirichlet Processes", Appendix A, eqs. (47)-(49), for a single group
+        (J = 1, with k clusters and n points).
+
         Args:
             old_alpha (float): The current value of alpha.
             n_points (int): The total number of data points.
@@ -646,11 +651,10 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
         Returns:
             float: The newly sampled value for alpha.
         """
-        u = stats.bernoulli.rvs(float(n_points) / (n_points + old_alpha))
-        v = stats.beta.rvs(old_alpha + 1.0, n_points)
-
-        new_alpha = np.random.gamma(self.a + k - 1 + u, 1.0 / (self.b - np.log(v)))
-        return new_alpha
+        s = stats.bernoulli.rvs(n_points / (n_points + old_alpha))  # eq. (49)
+        w = stats.beta.rvs(old_alpha + 1.0, n_points)  # eq. (48)
+        # eq. (47): Gamma with shape a + k - s and rate b - log(w)
+        return float(np.random.gamma(self.a + k - s, 1.0 / (self.b - np.log(w))))
 
     def save_model(
         self,
