@@ -22,6 +22,7 @@ from dpgmm.samplers.cgs.state import (
     TorchCgsSharedComputationsManager,
 )
 from dpgmm.utils import file_system as fs_utils
+from dpgmm.utils.device import resolve_device
 
 InitStrategy = Literal["init_data_stats"]
 AlphaUpdate = Literal["sweep", "batch", "fixed"]
@@ -849,6 +850,16 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
             f"skip_epochs_ll_calc={self.skip_epochs_ll_calc}, "
             f"restore_snapshot_pkl_path={self.restore_snapshot_pkl_path})"
         )
+
+    @property
+    def device(self) -> torch.device:
+        """The device the sampler's tensors live on, always with an explicit index."""
+        return self._device
+
+    @device.setter
+    def device(self, device: torch.device) -> None:
+        # A bare "cuda" would never equal the "cuda:0" that data tensors report.
+        self._device = resolve_device(device)
 
     def to(self, device: torch.device) -> CollapsedGibbsSampler:
         """

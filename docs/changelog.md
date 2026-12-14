@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed
+
+- A sampler created with `device="cuda"` (as returned by
+  `dpgmm.utils.device.get_device`) rejected its own data in `fit`, because CUDA
+  tensors report `cuda:0` and `torch.device("cuda") != torch.device("cuda:0")`.
+  Samplers now resolve the device index when the device is set.
+
 ### Added
 
 - `PredictiveDensityFromTraceEstimator` estimates the posterior predictive
