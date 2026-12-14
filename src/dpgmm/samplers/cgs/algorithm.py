@@ -135,6 +135,8 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
         self.prior_clusters_num: Optional[float] = (
             float(prior_clusters_num) if prior_clusters_num is not None else None
         )
+        # Prior parameters of the current fit, saved in every snapshot.
+        self._prior_params: Optional[Dict[str, torch.Tensor]] = None
 
         self.skip_epochs_logging = int(kwargs.get("skip_epochs_logging", 1))
         self.skip_epochs_ll_calc = int(kwargs.get("skip_epochs_ll_calc", 1))
@@ -316,12 +318,13 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
             k: torch.stack(v).to(dtype=torch.float32) if isinstance(v, list) else v
             for k, v in clusters_params.items()
         }
-        init_values = {
-            **self.compute_prior_params(
-                data, self.get_prior_clusters_num(data.shape[0])
-            ),
-            **clusters_params_stacked,
+        prior_params = self.compute_prior_params(
+            data, self.get_prior_clusters_num(data.shape[0])
+        )
+        self._prior_params = {
+            name: value.detach().cpu() for name, value in prior_params.items()
         }
+        init_values = {**prior_params, **clusters_params_stacked}
         params_keeper = self.get_params_keeper(
             data.shape[1], init_values, components_num
         )
@@ -792,6 +795,7 @@ class CollapsedGibbsSampler(ABC, BaseSampler):
             "init_strategy": self.init_strategy,
             "alpha": curr_alpha,
             "ass_ll": ll,
+            "prior_params": self._prior_params,
         }
         try:
             if it_index == 0:

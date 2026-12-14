@@ -36,12 +36,32 @@ Each snapshot is a pickled dictionary:
   - The assignment log-likelihood (see [](tracking.md#logged-metrics)).
 * - `init_strategy`
   - The `init_strategy` of the sampler.
+* - `prior_params`
+  - The prior's mean and scale (`mean_0` with `cov_chol_0` or `var_0`), used
+    for the probability of a new cluster in the predictive density.
 * - `data`
   - The data. Only in `cgs_0.pkl`, to keep the other snapshots small.
 :::
 
 Read one with `dpgmm.utils.file_system.read_pickle`. Snapshots are also the
 input of the [metrics](metrics.md).
+
+## Scoring data with the posterior predictive density
+
+The predictive density averages the densities of several saved states, so it
+reflects the uncertainty of the chain rather than only its last state. Drop the
+burn-in snapshots and score held-out data:
+
+```python
+from dpgmm.metrics import PredictiveDensityFromTraceEstimator
+
+paths = [f"out/run/cgs_{i}.pkl" for i in range(10, 25, 5)]
+estimator = PredictiveDensityFromTraceEstimator(paths)
+estimator.mean_log_density(test_data)  # nats per point; higher is better
+```
+
+`log_density` returns the value for every point. For a single snapshot and
+`include_new_cluster=False`, the result equals `DPGMM.density`.
 
 ## Resuming a run
 

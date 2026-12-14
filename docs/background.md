@@ -208,4 +208,5 @@ The collapsed sampler and its alternatives are compared by
 the $\alpha$ update used here, are given by {cite:t}`teh2006hierarchical`.
 {cite:t}`jamroz2020bayesian` use this model to measure the complexity of
 neural network representations; their measures are described in
-[](guide/metrics.md).
+[](guide/metrics.md), together with the posterior predictive density averaged
+over saved states of the chain.
