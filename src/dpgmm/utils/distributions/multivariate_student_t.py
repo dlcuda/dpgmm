@@ -70,13 +70,26 @@ class MultivariateStudentT(Distribution):
         """
         Evaluates the log probability density of the given values.
 
+        Every point is evaluated under every distribution in the batch, so the
+        result has shape ``value.shape[:-1] + batch_shape``. Trailing singleton
+        dimensions in place of the batch dimensions, which `MixtureSameFamily`
+        inserts, are dropped first, so a mixture of these distributions returns
+        one log-density per point.
+
         Args:
-            value (Tensor): The values to evaluate.
+            value (Tensor): The points to evaluate, with the event dimension last.
 
         Returns:
-            Tensor: A tensor of log probabilities matching the batch shape.
+            Tensor: The log probabilities.
         """
         x_batch_shape = value.shape[:-1]
+        batch_dims = len(self.batch_shape)
+        if (
+            batch_dims
+            and len(x_batch_shape) >= batch_dims
+            and all(s == 1 for s in x_batch_shape[-batch_dims:])
+        ):
+            x_batch_shape = x_batch_shape[:-batch_dims]
         value_reshaped = torch.reshape(value, (-1, self.dim))
         # log_probs.shape -> (*batch_shape, dim)
         log_probs = self.log_student_t_pdf(value_reshaped)
@@ -163,13 +176,17 @@ class MultivariateStudentT(Distribution):
         nus_expanded = torch.unsqueeze(self.df, dim=0)
 
         t = (nus_expanded + dim) / 2
-        num = torch.lgamma(t)
-        denom = torch.lgamma(nus_expanded / 2.0) + (dim / 2.0) * torch.log(
-            nus_expanded * torch.pi
+        nus_64 = nus_expanded.double()
+        log_norm = (
+            torch.lgamma((nus_64 + dim) / 2.0)
+            - torch.lgamma(nus_64 / 2.0)
+            - (dim / 2.0) * torch.log(nus_64 * torch.pi)
+        ).to(xs.dtype)
+        return (
+            log_norm
+            - log_dets_sqrt
+            - t * torch.log1p(mah_dists_rearranged / nus_expanded)
         )
-        denom += log_dets_sqrt
-        denom = denom + (t * torch.log1p(mah_dists_rearranged / nus_expanded))
-        return num - denom
 
     @constraints.dependent_property
     def df_constraint(self):

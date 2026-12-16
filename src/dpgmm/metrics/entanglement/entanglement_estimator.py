@@ -8,9 +8,13 @@ from dpgmm.utils.distributions.multivariate_student_t import MultivariateStudent
 
 
 class EntanglementEstimator:
-    """
-    Estimates the degree of feature entanglement within a distribution by comparing
-    the joint distribution to the product of its marginal distributions.
+    r"""
+    Estimates how dependent the dimensions of a Student-t mixture are.
+
+    It compares the mixture $p$ with the product of its one-dimensional
+    marginals, $p_{ind}(x) = \prod_d p_d(x_d)$, using Monte Carlo estimates of
+    the Kullback-Leibler divergence. $\mathrm{KL}(p \,\|\, p_{ind})$ is the total
+    correlation of Jamroż, Kurdziel and Opala (2020), eq. 10.
     """
 
     def __init__(
@@ -50,12 +54,13 @@ class EntanglementEstimator:
         self.marginals_prod = self._prepare_t_student_marginals_prod()
 
     def calculate_symmetric_dkl(self) -> float:
-        """
-        Calculates the symmetric Kullback-Leibler divergence between the joint
-        distribution and the product of its marginals.
+        r"""
+        Estimates the symmetric divergence
+        $\mathrm{KL}(p \,\|\, p_{ind}) + \mathrm{KL}(p_{ind} \,\|\, p)$. This is
+        an extension; the paper uses the total correlation only.
 
         Returns:
-            float: The symmetric DKL value (DKL(P||Q) + DKL(Q||P)).
+            float: The estimate.
         """
         joint_samples = self.joint_distr.sample(sample_shape=(self.samples_num,))
         marginal_prod_samples = [
@@ -64,16 +69,17 @@ class EntanglementEstimator:
         marginal_prod_samples_tensor = torch.cat(marginal_prod_samples, dim=-1)
 
         pq_ratio = self.pq_ratio_for_samples(joint_samples)
-        qp_ratio = 1.0 / self.pq_ratio_for_samples(marginal_prod_samples_tensor)
+        qp_ratio = -self.pq_ratio_for_samples(marginal_prod_samples_tensor)
 
         return torch.mean(pq_ratio + qp_ratio).item()
 
     def calculate_joint_and_prod_dkl(self) -> float:
-        """
-        Calculates the standard (asymmetric) Kullback-Leibler divergence DKL(P||Q).
+        r"""
+        Estimates $\mathrm{KL}(p \,\|\, p_{ind})$, the total correlation of the mixture.
+        It is zero only when the dimensions are independent.
 
         Returns:
-            float: The estimated DKL from the joint to the product of marginals.
+            float: The estimate.
         """
         joint_samples = self.joint_distr.sample(sample_shape=(self.samples_num,))
         return torch.mean(self.pq_ratio_for_samples(joint_samples)).item()
@@ -113,9 +119,11 @@ class EntanglementEstimator:
 
         for dim_index in range(self.data_dim):
             dim_means = self.means[:, dim_index].view(self.clusters_num, 1)
-            dim_scales = self.cov_chols[:, dim_index, dim_index].view(
-                self.clusters_num, 1, 1
-            )
+            # The marginal scale is sqrt(Sigma_dd), the norm of row d of the
+            # Cholesky factor, not its diagonal entry.
+            dim_scales = torch.linalg.vector_norm(
+                self.cov_chols[:, dim_index, :], dim=-1
+            ).view(self.clusters_num, 1, 1)
 
             dim_t_student_distr = MultivariateStudentT(
                 df=self.dofs, loc=dim_means, scale_tril=dim_scales

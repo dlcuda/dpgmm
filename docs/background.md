@@ -207,5 +207,5 @@ The collapsed sampler and its alternatives are compared by
 {cite:t}`neal2000markov`. Hierarchical extensions of the model, and the form of
 the $\alpha$ update used here, are given by {cite:t}`teh2006hierarchical`.
 {cite:t}`jamroz2020bayesian` use this model to measure the complexity of
-neural network representations; their measures are implemented in
-[`dpgmm.metrics`](api/metrics.md).
+neural network representations; their measures are described in
+[](guide/metrics.md).

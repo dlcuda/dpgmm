@@ -110,3 +110,46 @@ def test_dkl_correctness(real_trace_path):
 
     dkl_mean = temp_estimator.calculate_joint_and_prod_dkl()
     assert dkl_mean < 0.1
+
+
+@pytest.mark.parametrize("rho", [0.0, 0.5, 0.8])
+def test_dkl_matches_mutual_information_of_correlated_gaussian(rho):
+    # With a large dof the Student-t is nearly a Gaussian, whose KL to the product of
+    # its marginals is the mutual information -0.5 * log(1 - rho^2), and the
+    # symmetric KL is rho^2 / (1 - rho^2).
+    cov_chol = torch.tensor([[[1.0, 0.0], [rho, (1.0 - rho**2) ** 0.5]]])
+    means = torch.zeros(1, 2)
+    dofs = torch.tensor([500.0])
+    weights = torch.tensor([1.0])
+    joint = dist.MixtureSameFamily(
+        dist.Categorical(probs=weights),
+        MultivariateStudentT(df=dofs, loc=means, scale_tril=cov_chol),
+    )
+    estimator = EntanglementEstimator(
+        joint, weights, means, cov_chol, dofs, samples_num=SAMPLES_NUM
+    )
+
+    mutual_information = -0.5 * np.log(1.0 - rho**2)
+    symmetric = rho**2 / (1.0 - rho**2)
+    assert estimator.calculate_joint_and_prod_dkl() == pytest.approx(
+        mutual_information, abs=0.02
+    )
+    assert estimator.calculate_symmetric_dkl() == pytest.approx(symmetric, abs=0.05)
+
+
+def test_dkl_is_zero_for_independent_dims_with_large_df():
+    dim = 64
+    cov_chol = torch.eye(dim).unsqueeze(0)
+    means = torch.zeros(1, dim)
+    dofs = torch.tensor([5e4])
+    weights = torch.tensor([1.0])
+    joint = dist.MixtureSameFamily(
+        dist.Categorical(probs=weights),
+        MultivariateStudentT(df=dofs, loc=means, scale_tril=cov_chol),
+    )
+    torch.manual_seed(0)
+    estimator = EntanglementEstimator(
+        joint, weights, means, cov_chol, dofs, samples_num=5_000
+    )
+
+    assert estimator.calculate_joint_and_prod_dkl() == pytest.approx(0.0, abs=0.01)

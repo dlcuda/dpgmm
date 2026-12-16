@@ -34,7 +34,8 @@ class FullCovTStudentParams(BaseModelWithTensorsAllowed):
 
 class FullCovTraceReader(TraceReader):
     """
-    Trace reader for extracting and processing parameters from a full covariance DPGMM trace.
+    Turns a full-covariance snapshot into a mixture of the clusters' posterior
+    predictive Student-t distributions, weighted by cluster size plus alpha.
     """
 
     def __init__(self, trace):

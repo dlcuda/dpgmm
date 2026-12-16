@@ -5,7 +5,7 @@
 ```
 
 Complexity and entanglement of a fitted mixture, and readers that turn
-snapshots into `torch.distributions` mixtures.
+snapshots into `torch.distributions` mixtures. See [](../guide/metrics.md).
 
 ```{eval-rst}
 .. autosummary::

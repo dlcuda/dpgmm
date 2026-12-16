@@ -30,6 +30,12 @@ Devices, Triton kernels and batch sizes.
 Save the chain as it runs and continue it later.
 :::
 
+:::{grid-item-card} {fas}`ruler` Metrics
+:link: metrics
+:link-type: doc
+Complexity and entanglement of a fitted mixture.
+:::
+
 :::{grid-item-card} {fas}`chart-simple` Experiment tracking
 :link: tracking
 :link-type: doc
@@ -51,6 +57,7 @@ fitting
 concentration
 gpu
 checkpointing
+metrics
 tracking
 data-and-plots
 ```

@@ -114,3 +114,11 @@ def test_all_clusters_params(diag_trace_reader: DiagCovTraceReader):
         params = diag_trace_reader.prepare_diag_cov_t_student_params(i)
         assert params.mean.shape[0] == diag_trace_reader.data_dim
         assert params.var.shape[0] == diag_trace_reader.data_dim
+
+
+def test_mixture_component_scale_is_standard_deviation(diag_trace_reader):
+    mixture = diag_trace_reader.prepare_t_student_mixture()
+    params = diag_trace_reader.prepare_diag_cov_t_student_params(0)
+
+    scale = mixture.component_distribution.base_dist.scale[0]
+    assert torch.allclose(scale, torch.sqrt(params.var))

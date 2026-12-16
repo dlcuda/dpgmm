@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `EntanglementEstimator` used the diagonal of the Cholesky factor as the scale
+  of the marginals, and `calculate_symmetric_dkl` inverted the log-ratio instead
+  of negating it. Both estimates are now correct.
+- `ComplexityEstimator` divided the variance of its baseline Gaussian by
+  $K^{2/D}$, which inflated the relative entropy. The baseline now has the
+  data's maximum-likelihood variance, as in Jamroż et al. (2020), and the
+  `clusters_num` argument is deprecated.
+- `DiagCovTraceReader.prepare_t_student_mixture` passed variances where standard
+  deviations were expected.
+- Mixtures from `FullCovTraceReader.prepare_t_student_mixture` return one
+  log-density per point.
+- `MultivariateStudentT.log_prob` lost precision for large degrees of freedom,
+  which biased the entanglement of large clusters.
+
 ## 0.3.0
 
 ### Fixed

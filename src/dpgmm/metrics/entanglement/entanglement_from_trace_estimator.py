@@ -8,8 +8,7 @@ from dpgmm.metrics.entanglement.entanglement_estimator import EntanglementEstima
 
 class EntanglementFromTraceEstimator(EntanglementEstimator):
     """
-    A factory-like class that initializes an EntanglementEstimator directly from
-    a saved DPGMM trace file.
+    `EntanglementEstimator` for a full-covariance snapshot saved by ``fit``.
     """
 
     def __init__(
@@ -18,10 +17,10 @@ class EntanglementFromTraceEstimator(EntanglementEstimator):
         samples_num: int = 2000,
     ):
         """
-        Initializes the entanglement estimator by extracting components from a trace.
+        Reads the mixture from a snapshot.
 
         Args:
-            trace_path (str): File path to the pickled model trace.
+            trace_path (str): The snapshot to measure, e.g. ``out/cgs_99.pkl``.
             samples_num (int, optional): Number of samples for Monte Carlo DKL
                 estimation. Defaults to 2000.
 

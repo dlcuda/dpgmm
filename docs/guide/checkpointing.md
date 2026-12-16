@@ -41,7 +41,7 @@ Each snapshot is a pickled dictionary:
 :::
 
 Read one with `dpgmm.utils.file_system.read_pickle`. Snapshots are also the
-input of the metrics in [`dpgmm.metrics`](../api/metrics.md).
+input of the [metrics](metrics.md).
 
 ## Resuming a run
 

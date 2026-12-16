@@ -1,75 +1,64 @@
-from typing import Union
+import warnings
+from typing import Optional, Union
 
 import numpy as np
 import torch
 import torch.distributions as dist
 from loguru import logger
-from torch import Tensor, tensor
-
-
-def init_cov(data: Tensor, components_num: int) -> Tensor:
-    """
-    Initializes a heuristic diagonal covariance matrix for a baseline invariant distribution.
-
-    Args:
-        data (Tensor): The input data tensor of shape (N, D).
-        components_num (int): The number of mixture components.
-
-    Returns:
-        Tensor: A diagonal covariance matrix scaled based on the number of components
-            and data dimensionality.
-    """
-    data_mean = torch.mean(data, dim=0)
-    data_norm = data - data_mean.unsqueeze(0)
-
-    data_var = (data_norm.T @ data_norm) / data.shape[0]
-    div_factor = torch.pow(
-        tensor(components_num, dtype=torch.float32),
-        tensor(2.0 / data.shape[1], dtype=torch.float32),
-    )
-
-    return torch.diag(torch.diag(data_var / div_factor))
+from torch import Tensor
 
 
 class ComplexityEstimator:
-    """
-    Estimates the complexity of a mixture distribution by comparing it against a
-    baseline diagonal Multivariate Normal (MVN) distribution.
+    r"""
+    Estimates the relative entropy of a mixture with respect to a Gaussian
+    baseline: the complexity measure of Jamroż, Kurdziel and Opala (2020), eq. 7.
+
+    The baseline is the maximum-entropy distribution with the data's mean and
+    per-dimension variance, $m = \mathcal{N}(\bar x, \operatorname{diag}(s^2))$,
+    with maximum-likelihood estimates $\bar x$ and $s^2$. The estimates are
+    averages of the log-density ratio $\log p(y) - \log m(y)$ of the mixture $p$
+    and $m$.
     """
 
     def __init__(
         self,
         mixture_distr: dist.Distribution,
         data: Tensor,
-        clusters_num: int,
-        samples_num: int,
+        clusters_num: Optional[int] = None,
+        samples_num: int = 2000,
     ):
         """
         Initializes the ComplexityEstimator.
 
         Args:
-            mixture_distr (dist.Distribution): The prepared mixture distribution
-                (e.g., MixtureSameFamily) to evaluate.
-            data (Tensor): The actual data tensor of shape (N, D) used to compute
-                invariant distribution statistics.
-            clusters_num (int): Number of clusters, needed for heuristic covariance
-                initialization.
-            samples_num (int): Number of samples to generate for entropy estimation.
+            mixture_distr (dist.Distribution): The mixture to measure, e.g. from
+                `FullCovTraceReader.prepare_t_student_mixture`.
+            data (Tensor): The data of shape (N, D), which defines the baseline.
+            clusters_num (int, optional): Deprecated and ignored. The baseline does
+                not depend on the number of clusters.
+            samples_num (int, optional): Number of Monte Carlo samples.
+                Defaults to 2000.
         """
+        if clusters_num is not None:
+            warnings.warn(
+                "clusters_num is ignored and will be removed: the baseline "
+                "distribution does not depend on the number of clusters.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
         self.samples_num = samples_num
         self.device = data.device
         self.data = data
-        self.clusters_num = clusters_num
         self.t_student_mixture = mixture_distr
         self.mvn_diag_distr = self.__get_invariant_distr()
 
     def estimate_entropy_with_sampling(self) -> float:
-        """
-        Estimates the relative entropy using points sampled directly from the mixture.
+        r"""
+        Averages the log-density ratio over points sampled from the mixture,
+        which estimates the relative entropy $\mathrm{KL}(p \,\|\, m)$.
 
         Returns:
-            float: The mean log-probability difference between the mixture and the
-                baseline invariant distribution.
+            float: The estimate.
         """
         sampled_points = self.sample_points_from_mixture()
         log_probs_val = self.estimate_entropy(sampled_points).item()
@@ -78,13 +67,13 @@ class ComplexityEstimator:
 
     def estimate_entropy_on_data(self, data: Union[np.ndarray, Tensor]) -> float:
         """
-        Estimates the relative entropy using a specifically provided dataset.
+        Averages the log-density ratio over the given points.
 
         Args:
-            data (Union[np.ndarray, Tensor]): The data points to evaluate.
+            data (np.ndarray | Tensor): Points of shape (N, D).
 
         Returns:
-            float: The computed mean of log-probability differences on the provided data.
+            float: The estimate.
         """
         target_data = torch.as_tensor(data, dtype=torch.float32, device=self.device)
         log_probs_val = self.estimate_entropy(target_data).item()
@@ -110,9 +99,8 @@ class ComplexityEstimator:
         return samples_generated
 
     def estimate_entropy(self, samples_t: Tensor) -> Tensor:
-        """
-        Computes the expected difference in log probabilities between the mixture
-        and the baseline invariant distribution.
+        r"""
+        Averages the log-density ratio $\log p(y) - \log m(y)$ over the given points.
 
         Args:
             samples_t (Tensor): The points at which to evaluate the log probabilities.
@@ -128,11 +116,11 @@ class ComplexityEstimator:
 
     def __get_invariant_distr(self) -> dist.Independent:
         """
-        Constructs the baseline diagonal Multivariate Normal distribution.
+        Constructs the baseline: a Gaussian with the data's mean and diagonal
+        covariance, both maximum-likelihood estimates.
 
         Returns:
-            dist.Independent: An independent normal distribution matching the data's
-                mean and heuristically scaled variance.
+            dist.Independent: The baseline distribution.
         """
         logger.info(
             "Creating diagonal MVN distribution from data shape: %s",
@@ -140,11 +128,6 @@ class ComplexityEstimator:
         )
 
         data_mean = torch.mean(self.data, dim=0)
-        scale_diagonal = torch.sqrt(
-            torch.diag(init_cov(self.data, components_num=self.clusters_num))
-        )
+        data_std = torch.std(self.data, dim=0, correction=0)
 
-        mvn_diag_distr = dist.Independent(
-            dist.Normal(loc=data_mean, scale=scale_diagonal), 1
-        )
-        return mvn_diag_distr
+        return dist.Independent(dist.Normal(loc=data_mean, scale=data_std), 1)
