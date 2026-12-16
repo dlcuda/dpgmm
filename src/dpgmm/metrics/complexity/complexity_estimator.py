@@ -1,5 +1,4 @@
-import warnings
-from typing import Optional, Union
+from typing import Union
 
 import numpy as np
 import torch
@@ -24,7 +23,7 @@ class ComplexityEstimator:
         self,
         mixture_distr: dist.Distribution,
         data: Tensor,
-        clusters_num: Optional[int] = None,
+        *,
         samples_num: int = 2000,
     ):
         """
@@ -34,18 +33,9 @@ class ComplexityEstimator:
             mixture_distr (dist.Distribution): The mixture to measure, e.g. from
                 `FullCovTraceReader.prepare_t_student_mixture`.
             data (Tensor): The data of shape (N, D), which defines the baseline.
-            clusters_num (int, optional): Deprecated and ignored. The baseline does
-                not depend on the number of clusters.
             samples_num (int, optional): Number of Monte Carlo samples.
                 Defaults to 2000.
         """
-        if clusters_num is not None:
-            warnings.warn(
-                "clusters_num is ignored and will be removed: the baseline "
-                "distribution does not depend on the number of clusters.",
-                DeprecationWarning,
-                stacklevel=2,
-            )
         self.samples_num = samples_num
         self.device = data.device
         self.data = data

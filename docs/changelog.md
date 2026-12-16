@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
 
 ### Fixed
 
@@ -10,7 +10,7 @@
 - `ComplexityEstimator` divided the variance of its baseline Gaussian by
   $K^{2/D}$, which inflated the relative entropy. The baseline now has the
   data's maximum-likelihood variance, as in Jamroż et al. (2020), and the
-  `clusters_num` argument is deprecated.
+  `clusters_num` argument is removed. `samples_num` is keyword-only.
 - `DiagCovTraceReader.prepare_t_student_mixture` passed variances where standard
   deviations were expected.
 - Mixtures from `FullCovTraceReader.prepare_t_student_mixture` return one
