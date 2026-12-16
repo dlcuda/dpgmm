@@ -4,21 +4,23 @@
 
 <h1 align="center">dpgmm</h1>
 
-**dpgmm** is a library implementing high-performance `MCMC` sampler for Dirichlet Process Gaussian Mixture Models (`DPGMM`). Built on `PyTorch` and accelerated with `Triton` kernels, it is designed to handle high-dimensional data efficiently.
+**dpgmm** is a library for Bayesian density estimation with Dirichlet process Gaussian mixture models (`DPGMM`). It fits the mixture by collapsed Gibbs sampling, so the number of components is inferred from the data, and a clustering comes with every fit. Built on `PyTorch` and accelerated with `Triton` kernels on CUDA, it is designed for high-dimensional data.
 
 📖 **Documentation:** https://dlcuda.github.io/dpgmm/
 
 ## Key Features
 
-**High Performance**: Optimized Gibbs sampling leveraging GPU acceleration via `PyTorch` and `Triton` kernels.
+**Models**: Full-covariance mixtures with a normal-inverse-Wishart prior and diagonal-covariance mixtures with a per-coordinate prior. Inputs can be NumPy arrays or `PyTorch` tensors on CPU or CUDA.
 
-**Data Generation**: Built-in utilities to generate high-dimensional synthetic datasets for validation.
+**Density estimation**: Score new points under the fitted mixture, get soft and hard cluster assignments, and estimate the posterior predictive density from several states of the chain.
 
-**Observability**: Native integration with `Weights & Biases` for experiment tracking.
+**GPU acceleration**: In the full-covariance model, cluster Cholesky factors are changed by rank-one updates instead of being recomputed. On CUDA these updates run as `Triton` kernels.
 
-**Metrics**: Comprehensive tools for calculating assignment log likelihood, data complexity, and data dimensions entanglement.
+**Snapshots**: Save the sampler state during a fit, rescore saved fits and resume sampling later.
 
-**Modern Stack**: Developed using modern Python tooling (`uv`, `ruff`, `pytest`).
+**Metrics**: Complexity (how far the fitted density departs from a diagonal Gaussian), dimension entanglement (dependence among coordinates) and mean log predictive density.
+
+**Utilities**: Synthetic Gaussian data generators, cluster plots and optional `Weights & Biases` tracking.
 
 ## Installation
 
@@ -32,7 +34,31 @@ On CUDA devices `dpgmm` uses `Triton` kernels, which come with the Linux CUDA bu
 
 ## Usage
 
-### 1. Generating data and running the sampler
+### Quick start
+
+The `DPGMM` interface fits a mixture and scores points under it.
+
+```py
+import torch
+from dpgmm import DPGMM
+from dpgmm.datasets import GaussianDataGenerator
+
+data = GaussianDataGenerator(cov_type="full").generate(
+    n_points=500, data_dim=2, num_components=4
+)["data"]
+x = torch.as_tensor(data, dtype=torch.float32)
+
+model = DPGMM(covariance_type="full", init_clusters_num=10, init_strategy="init_data_stats")
+model.fit(x, iterations_num=50, out_dir="run")  # saves run/cgs_<i>.pkl
+
+log_p = model.density(x[:5])       # (5,) log densities
+probs = model.soft_cluster(x[:5])  # (5, K) cluster probabilities
+labels = model.cluster()           # (N,) cluster labels
+```
+
+The sections below use the samplers directly.
+
+### 1. Running the sampler
 
 Initialize the generator and the Gibbs sampler.
 
@@ -100,43 +126,57 @@ sampler_restored.fit(iterations_num=50, data=data_tensor, out_dir="out/save_and_
 
 ### 4. Calculating metrics
 
-#### Data complexity
+#### Complexity
 
-Estimate entropy from sampling versus data to gauge model fit.
+Complexity is the KL divergence from the fitted mixture to a diagonal Gaussian with the data's mean and variances. `estimate_entropy_with_sampling()` estimates it by Monte Carlo from points drawn from the mixture; `estimate_entropy_on_data()` averages the same log-density ratio over the given points.
 
 ```py
 from dpgmm.metrics import ComplexityFromTraceEstimator
 
 estimator = ComplexityFromTraceEstimator(
-    trace_path="/path/to/results/cgs_19.pkl",
-    data_trace_path="/path/to/results/cgs_0.pkl",
+    trace_path="out/save_and_load/cgs_49.pkl",
+    data_trace_path="out/save_and_load/cgs_0.pkl",
     samples_num=100_000,
 )
 
 entropy_sampled = estimator.estimate_entropy_with_sampling()
 entropy_data = estimator.estimate_entropy_on_data(data_tensor)
 
-print(f"Entropy from sampling: {entropy_sampled}")
-print(f"Entropy on data: {entropy_data}")
+print(f"Complexity (sampled): {entropy_sampled:.4f}")
+print(f"Complexity (on data): {entropy_data:.4f}")
 ```
 
-#### Data dimensions entanglement
+#### Dimension entanglement
 
-Calculate the `KL divergence` between joint and product marginals to measure feature entanglement.
+Dimension entanglement is the KL divergence from the fitted mixture to the product of its one-dimensional marginals (the total correlation).
 
 ```py
 from dpgmm.metrics import EntanglementFromTraceEstimator
 
 estimator = EntanglementFromTraceEstimator(
-    trace_path="/path/to/results/cgs_99.pkl",
-    samples_num=100_000
+    trace_path="out/save_and_load/cgs_49.pkl",
+    samples_num=100_000,
 )
 
-dkl_joint_prod = estimator.calculate_joint_and_prod_dkl()
-dkl_symmetric = estimator.calculate_symmetric_dkl()
+entanglement = estimator.calculate_joint_and_prod_dkl()
 
-print(f"KL(Joint || Marginals Prod):  {dkl_joint_prod:.4f}")
+print(f"Dimension entanglement: {entanglement:.4f}")
 ```
+
+#### Predictive density
+
+The mean log predictive density scores points under the posterior predictive density, averaged over several saved states. Use held-out points to compare fits.
+
+```py
+from dpgmm.metrics import PredictiveDensityFromTraceEstimator
+
+paths = [f"out/save_and_load/cgs_{i}.pkl" for i in range(25, 50)]
+score = PredictiveDensityFromTraceEstimator(paths).mean_log_density(data_tensor)
+
+print(f"Mean log predictive density: {score:.4f} nats per point")
+```
+
+See the [documentation](https://dlcuda.github.io/dpgmm/) for what each metric measures and how to use snapshots.
 
 ## Integrations & observability
 
@@ -158,9 +198,9 @@ If neither `wandb login` nor `WANDB_API_KEY` is set, tracking is silently skippe
 
 ## Benchmarks
 
-Thanks to `Triton` kernels, `dpgmm` achieves significant speedups compared to standard implementations, especially in high-dimensional experiments. The following table showcases the average iteration time (in seconds) for N = 1000 points using the full covariance model.
+On CUDA, `dpgmm` runs the full-covariance sampler with `Triton` kernels. The table shows the mean time of one sweep (in seconds) over N = 1000 points with the full-covariance model on one GH200 node, on its CPU with `PyTorch` and on its GPU. The GPU gains most in high dimensions.
 
-| Data dim | PyTorch CPU [s]       | Optimized GPU [s]  | Speedup        |
+| Data dim | PyTorch CPU [s]       | GPU [s]            | Speedup        |
 | -------- | --------------------- | ------------------ | -------------- |
 | 128      | 2.893 ± 0.702     | 0.656 ± 0.004  | ×4.41  |
 | 256      | 6.300 ± 1.237     | 0.520 ± 0.027  | ×12.11 |
@@ -184,7 +224,7 @@ uv run pre-commit install
 
 ### Task Automation
 
-A `Taskfile.yml` is provided to simplify common development command - use the following commands:
+A `Taskfile.yml` is provided to simplify common development commands. Use the following commands:
 
 ```bash
 # Run linter and formatter (Ruff)
