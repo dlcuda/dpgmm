@@ -176,13 +176,17 @@ class MultivariateStudentT(Distribution):
         nus_expanded = torch.unsqueeze(self.df, dim=0)
 
         t = (nus_expanded + dim) / 2
-        num = torch.lgamma(t)
-        denom = torch.lgamma(nus_expanded / 2.0) + (dim / 2.0) * torch.log(
-            nus_expanded * torch.pi
+        nus_64 = nus_expanded.double()
+        log_norm = (
+            torch.lgamma((nus_64 + dim) / 2.0)
+            - torch.lgamma(nus_64 / 2.0)
+            - (dim / 2.0) * torch.log(nus_64 * torch.pi)
+        ).to(xs.dtype)
+        return (
+            log_norm
+            - log_dets_sqrt
+            - t * torch.log1p(mah_dists_rearranged / nus_expanded)
         )
-        denom += log_dets_sqrt
-        denom = denom + (t * torch.log1p(mah_dists_rearranged / nus_expanded))
-        return num - denom
 
     @constraints.dependent_property
     def df_constraint(self):

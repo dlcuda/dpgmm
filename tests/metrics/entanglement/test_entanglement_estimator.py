@@ -135,3 +135,21 @@ def test_dkl_matches_mutual_information_of_correlated_gaussian(rho):
         mutual_information, abs=0.02
     )
     assert estimator.calculate_symmetric_dkl() == pytest.approx(symmetric, abs=0.05)
+
+
+def test_dkl_is_zero_for_independent_dims_with_large_df():
+    dim = 64
+    cov_chol = torch.eye(dim).unsqueeze(0)
+    means = torch.zeros(1, dim)
+    dofs = torch.tensor([5e4])
+    weights = torch.tensor([1.0])
+    joint = dist.MixtureSameFamily(
+        dist.Categorical(probs=weights),
+        MultivariateStudentT(df=dofs, loc=means, scale_tril=cov_chol),
+    )
+    torch.manual_seed(0)
+    estimator = EntanglementEstimator(
+        joint, weights, means, cov_chol, dofs, samples_num=5_000
+    )
+
+    assert estimator.calculate_joint_and_prod_dkl() == pytest.approx(0.0, abs=0.01)

@@ -15,6 +15,8 @@
   deviations were expected.
 - Mixtures from `FullCovTraceReader.prepare_t_student_mixture` return one
   log-density per point.
+- `MultivariateStudentT.log_prob` lost precision for large degrees of freedom,
+  which biased the entanglement of large clusters.
 
 ## 0.3.0
 
