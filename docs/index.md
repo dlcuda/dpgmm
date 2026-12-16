@@ -40,7 +40,7 @@ rank-1 Cholesky updates behind every reassignment.
 :::
 
 :::{grid-item-card} {fas}`chart-line` Built for analysis
-Complexity and entanglement metrics, checkpointing, and Weights & Biases
+Complexity, entanglement and predictive density metrics, checkpointing, and Weights & Biases
 tracking out of the box.
 :::
 

@@ -4,7 +4,9 @@
 computed from a fitted mixture: its *complexity*, the relative entropy with
 respect to a simple Gaussian, and its *entanglement*, the total correlation
 between its dimensions. Both are Monte Carlo estimates computed from snapshots
-saved by `fit` (see [](checkpointing.md)).
+saved by `fit` (see [](checkpointing.md)). A third metric, the
+[mean log predictive density](#predictive-density), scores data under the
+fitted model.
 
 ## The posterior predictive
 
@@ -140,6 +142,35 @@ values = [
 ]
 print(np.mean(values), np.min(values), np.max(values))
 ```
+
+## Predictive density
+
+`PredictiveDensityFromTraceEstimator` scores points under the posterior
+predictive density, averaged over saved states $s = 1, \dots, S$:
+
+$$
+\hat p(x) = \frac{1}{S} \sum_{s=1}^{S} \left[
+\sum_{k=1}^{K_s} \frac{N_k}{N + \alpha_s}\, \mathrm{St}_k(x)
++ \frac{\alpha_s}{N + \alpha_s}\, \mathrm{St}_0(x) \right],
+$$
+
+where $\mathrm{St}_k$ are the cluster predictives above and $\mathrm{St}_0$ is
+the prior predictive, the density under a new cluster. Unlike the mixture used
+for complexity and entanglement, the weights are the Dirichlet process
+predictive weights. `mean_log_density` returns the average of $\log \hat p$
+over the points, in nats per point; on held-out data it compares fits and
+prior settings.
+
+```python
+from dpgmm.metrics import PredictiveDensityFromTraceEstimator
+
+paths = [f"out/run/cgs_{i}.pkl" for i in range(1000, 2000, 20)]
+estimator = PredictiveDensityFromTraceEstimator(paths)
+estimator.mean_log_density(test_data)
+```
+
+With `include_new_cluster=False` the new-cluster term is dropped and the
+weights become $N_k / N$; for one snapshot this equals `DPGMM.density`.
 
 ## Without snapshots
 

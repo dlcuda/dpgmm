@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `PredictiveDensityFromTraceEstimator` estimates the posterior predictive
+  density from saved snapshots, averaging the densities of several states of
+  the chain. Its `mean_log_density` scores held-out or fitting points in nats
+  per point. Unlike `DPGMM.density`, it includes the probability of a new
+  cluster by default.
+- Snapshots store the prior parameters under `prior_params`.
+
 ## 1.0.0
 
 ### Fixed

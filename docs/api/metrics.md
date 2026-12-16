@@ -4,8 +4,9 @@
 .. currentmodule:: dpgmm.metrics
 ```
 
-Complexity and entanglement of a fitted mixture, and readers that turn
-snapshots into `torch.distributions` mixtures. See [](../guide/metrics.md).
+Complexity, entanglement and posterior predictive density of a fitted mixture,
+and readers that turn snapshots into `torch.distributions` mixtures. See
+[](../guide/metrics.md).
 
 ```{eval-rst}
 .. autosummary::
@@ -13,8 +14,11 @@ snapshots into `torch.distributions` mixtures. See [](../guide/metrics.md).
 
    ComplexityFromTraceEstimator
    EntanglementFromTraceEstimator
+   PredictiveDensityFromTraceEstimator
    ComplexityEstimator
    EntanglementEstimator
+   PredictiveDensityEstimator
+   SnapshotPredictive
    FullCovTraceReader
    DiagCovTraceReader
 ```
@@ -27,6 +31,9 @@ snapshots into `torch.distributions` mixtures. See [](../guide/metrics.md).
 
 .. autoclass:: EntanglementFromTraceEstimator
    :members: calculate_joint_and_prod_dkl, calculate_symmetric_dkl
+
+.. autoclass:: PredictiveDensityFromTraceEstimator
+   :members: mean_log_density, log_density
 ```
 
 ## From distributions
@@ -37,6 +44,12 @@ snapshots into `torch.distributions` mixtures. See [](../guide/metrics.md).
 
 .. autoclass:: EntanglementEstimator
    :members: calculate_joint_and_prod_dkl, calculate_symmetric_dkl, pq_ratio_for_samples
+
+.. autoclass:: PredictiveDensityEstimator
+   :members: mean_log_density, log_density
+
+.. autoclass:: SnapshotPredictive
+   :members: log_prob
 ```
 
 ## Snapshot readers
