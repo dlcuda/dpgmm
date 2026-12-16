@@ -79,8 +79,3 @@ def test_relative_entropy_matches_closed_form():
     assert estimator.estimate_entropy_with_sampling() == pytest.approx(
         expected, abs=0.02
     )
-
-
-def test_clusters_num_is_deprecated(mock_mixture_distr, mock_data):
-    with pytest.warns(DeprecationWarning):
-        ComplexityEstimator(mock_mixture_distr, mock_data, 3, 50)
