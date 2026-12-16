@@ -1,13 +1,19 @@
 from __future__ import annotations
 
 import math
-from typing import Callable, Sequence, Union
+from typing import Protocol, Sequence, Union
 
 import numpy as np
 import torch
 from torch import Tensor
 
 ArrayLike = Union[np.ndarray, Tensor]
+
+
+class LogDensity(Protocol):
+    """Anything with a ``log_prob`` that maps points (N, D) to log densities (N,)."""
+
+    def log_prob(self, value: Tensor, /) -> Tensor: ...
 
 
 class PredictiveDensityEstimator:
@@ -27,7 +33,7 @@ class PredictiveDensityEstimator:
     measures how well the mixture describes them.
     """
 
-    def __init__(self, states: Sequence[Callable[[Tensor], Tensor]]):
+    def __init__(self, states: Sequence[LogDensity]):
         """
         Args:
             states (Sequence): One predictive density per state. Each is an
